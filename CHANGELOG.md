@@ -1,5 +1,10 @@
 # Changelog
 
+## [2026.12.1-beta.5] - 2026-12-02
+
+- Update check: new versions are also looked up by tag, because GitHub's list of releases sometimes leaves out the latest ones (beta 3 and 4 were missing from it). A release whose installer is still being built is not offered yet.
+- If you have beta 2, 3 or 4, install this version by hand once; from here on updates arrive automatically.
+
 ## [2026.12.1-beta.4] - 2026-12-02
 
 - The repository is now public: updates are checked and downloaded from Rotolino37/marea again. If you installed beta 3, install this version by hand once; from here on updates arrive automatically.

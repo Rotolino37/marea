@@ -59,7 +59,7 @@ class AppState {
   settingsOpen = $state(false);
   update = $state<UpdateInfo | null>(null);
   updateOpen = $state(false);
-  version = $state('2026.12.1-beta.4');
+  version = $state('2026.12.1-beta.5');
   clock = $state(Date.now());
 
   get displayCurrency(): 'EUR' | 'USD' { return this.settings.display_currency === 'USD' ? 'USD' : 'EUR'; }
@@ -329,20 +329,36 @@ class AppState {
     if (!isTauri()) { if (manual) this.toast(t('Il controllo degli aggiornamenti funziona nell’app desktop.')); return 'error'; }
     try {
       const { getJson } = await import('../market/http');
-      // anche le beta (prerelease): /releases/latest le esclude, quindi leggo l'elenco
       type Rel = { tag_name: string; html_url: string; body?: string; draft: boolean; prerelease: boolean; assets?: { name: string; browser_download_url: string }[] };
-      const list = await getJson<Rel[]>(`https://api.github.com/repos/${RELEASES_REPO}/releases?per_page=20`);
+      const base = `https://api.github.com/repos/${RELEASES_REPO}`;
+      // l'elenco delle release di GitHub a volte non contiene le più recenti: cerco anche fra i tag
+      const [list, tags] = await Promise.all([
+        getJson<Rel[]>(`${base}/releases?per_page=20`).catch(() => null),
+        getJson<{ name: string }[]>(`${base}/tags?per_page=30`).catch(() => null),
+      ]);
+      if (!list && !tags) throw new Error('rete');
       const stableOnly = !this.betaUpdates;
-      const r = list.filter((x) => !x.draft && (!stableOnly || !x.prerelease)).sort((a, b) => compareVersions(b.tag_name, a.tag_name))[0];
-      if (!r) { if (manual) this.toast(t('Hai già l’ultima versione ({v}).', { v: this.version }), 'ok'); return 'latest'; }
-      const v = r.tag_name.replace(/^v/, '');
-      if (!newerVersion(v, this.version)) { if (manual) this.toast(t('Hai già l’ultima versione ({v}).', { v: this.version }), 'ok'); return 'latest'; }
       const ua = navigator.userAgent;
-      const pick = (re: RegExp) => r.assets?.find((a) => re.test(a.name))?.browser_download_url || null;
-      const asset = /Windows/.test(ua) ? pick(/setup\.exe$/i) : /Mac/.test(ua) ? pick(/\.dmg$/i) : pick(/\.AppImage$/i);
-      this.update = { version: v, url: r.html_url, notes: (r.body || '').slice(0, 4000), asset };
-      if (manual || this.settings.update_dismissed !== v) this.updateOpen = true;
-      return 'newer';
+      const win = /Windows/.test(ua);
+      const pickAsset = (r: Rel) => {
+        const pick = (re: RegExp) => r.assets?.find((x) => re.test(x.name))?.browser_download_url || null;
+        return win ? pick(/setup\.exe$/i) : /Mac/.test(ua) ? pick(/\.dmg$/i) : pick(/\.AppImage$/i);
+      };
+      const cands = [...new Set([...(list || []).map((x) => x.tag_name), ...(tags || []).map((x) => x.name)])]
+        .filter((tag) => /^v\d/.test(tag) && newerVersion(tag.slice(1), this.version) && (!stableOnly || !isPrerelease(tag.slice(1))))
+        .sort((x, y) => compareVersions(y, x));
+      for (const tag of cands) {
+        const r = (list || []).find((x) => x.tag_name === tag) ?? (await getJson<Rel>(`${base}/releases/tags/${tag}`).catch(() => null));
+        if (!r || r.draft || (stableOnly && r.prerelease)) continue;
+        const asset = pickAsset(r);
+        if (win && !asset) continue; // release appena creata: l'installer non è ancora caricato
+        const v = tag.slice(1);
+        this.update = { version: v, url: r.html_url, notes: (r.body || '').slice(0, 4000), asset };
+        if (manual || this.settings.update_dismissed !== v) this.updateOpen = true;
+        return 'newer';
+      }
+      if (manual) this.toast(t('Hai già l’ultima versione ({v}).', { v: this.version }), 'ok');
+      return 'latest';
     } catch {
       if (manual) this.toast(t('Impossibile controllare gli aggiornamenti adesso.'), 'bad');
       return 'error';
