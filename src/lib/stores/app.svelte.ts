@@ -13,9 +13,9 @@ export type Route =
   | { name: 'overview' } | { name: 'asset'; key: string } | { name: 'movements' } | { name: 'instruments' }
   | { name: 'import' } | { name: 'report' } | { name: 'plan' };
 
+/** Repository pubblico: codice, installer e note. L'app controlla gli aggiornamenti da qui. */
 export const APP_REPO = 'Rotolino37/marea';
-/** Repository pubblico con installer e note: l'app controlla gli aggiornamenti da qui (il codice resta privato). */
-export const RELEASES_REPO = 'Rotolino37/marea-releases';
+export const RELEASES_REPO = APP_REPO;
 
 export interface UpdateInfo { version: string; url: string; notes: string; asset: string | null }
 
@@ -59,7 +59,7 @@ class AppState {
   settingsOpen = $state(false);
   update = $state<UpdateInfo | null>(null);
   updateOpen = $state(false);
-  version = $state('2026.12.1-beta.3');
+  version = $state('2026.12.1-beta.4');
   clock = $state(Date.now());
 
   get displayCurrency(): 'EUR' | 'USD' { return this.settings.display_currency === 'USD' ? 'USD' : 'EUR'; }

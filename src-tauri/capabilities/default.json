@@ -22,9 +22,6 @@
         },
         {
           "url": "https://finance.yahoo.com/*"
-        },
-        {
-          "url": "https://github.com/Rotolino37/marea-releases*"
         }
       ]
     },
@@ -43,9 +40,6 @@
         },
         {
           "url": "https://api.github.com/repos/Rotolino37/marea/*"
-        },
-        {
-          "url": "https://api.github.com/repos/Rotolino37/marea-releases/*"
         }
       ]
     },

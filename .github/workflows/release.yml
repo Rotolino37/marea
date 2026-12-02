@@ -3,8 +3,8 @@ name: Release
 # Versioni: AAAA.M.N, beta come AAAA.M.N-beta.K (pubblicate come prerelease).
 # Per pubblicare: aggiorna "version" in package.json, src-tauri/tauri.conf.json e src-tauri/Cargo.toml,
 # aggiungi la sezione in CHANGELOG.md e porta il commit su main. Se per quella versione non esiste
-# ancora un tag vX.Y.Z, il workflow crea la release, compila Windows, macOS e Linux e copia tutto
-# nel repository pubblico Rotolino37/marea-releases (da cui l'app controlla gli aggiornamenti).
+# ancora un tag vX.Y.Z, il workflow crea la release e compila Windows, macOS e Linux.
+# Il repository è pubblico: le copie installate trovano qui gli aggiornamenti.
 on:
   push:
     branches: [main]
@@ -103,11 +103,3 @@ jobs:
         with:
           releaseId: ${{ needs.create.outputs.id }}
           args: ${{ matrix.args }}
-
-  mirror:
-    needs: [decide, build]
-    if: always() && needs.decide.outputs.release == 'true'
-    uses: ./.github/workflows/mirror.yml
-    with:
-      tag: ${{ needs.decide.outputs.tag }}
-    secrets: inherit

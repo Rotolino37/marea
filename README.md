@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Rotolino37/marea-releases/releases">Download</a> ·
+  <a href="https://github.com/Rotolino37/marea/releases">Download</a> ·
   <a href="#features">Features</a> ·
   <a href="#supported-banks-and-brokers">Supported banks</a> ·
   <a href="#development">Development</a>
@@ -124,7 +124,7 @@ Excel 97-2003 binary files (.xls) are not read directly: open them in Excel or L
 
 ## Install
 
-1. Download `Marea_<version>_x64-setup.exe` from [Releases](https://github.com/Rotolino37/marea-releases/releases). Versions follow the release date (`2026.12.1`); betas are marked as pre-releases.
+1. Download `Marea_<version>_x64-setup.exe` from [Releases](https://github.com/Rotolino37/marea/releases). Versions follow the release date (`2026.12.1`); betas are marked as pre-releases.
 2. Run it. The installer works per user and does not need administrator rights.
 3. The installer is not code-signed yet, so Windows SmartScreen may show "Windows protected your PC". Choose **More info**, then **Run anyway**. Signing is planned.
 
@@ -162,7 +162,7 @@ src-tauri         window, plugins, backup, update, vault (DPAPI, Windows Hello, 
 
 Translations: write user-facing text in Italian inside `t('…')` or `tk('…')` and add the phrase to `src/lib/i18n/{en,fr,de,es}.json`. `npm test` fails if any phrase is missing or a placeholder differs.
 
-Releases: versions are `YYYY.M.N`, betas `YYYY.M.N-beta.K`. Bump the version in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, add a section to `CHANGELOG.md` and merge to `main`. When `main` carries a version without a release, the release workflow creates the `vYYYY.M.N` release (betas as pre-releases), builds Windows, macOS and Linux, and copies installers and notes to the public repository [marea-releases](https://github.com/Rotolino37/marea-releases), where installed copies look for updates. The copy needs the `RELEASES_TOKEN` secret: a fine-grained token with *Contents: read and write* on `marea-releases` only.
+Releases: versions are `YYYY.M.N`, betas `YYYY.M.N-beta.K`. Bump the version in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, add a section to `CHANGELOG.md` and merge to `main`. When `main` carries a version without a release, the release workflow creates the `vYYYY.M.N` release (betas as pre-releases), builds Windows, macOS and Linux, and installed copies pick it up through the update check.
 
 ## Roadmap
 

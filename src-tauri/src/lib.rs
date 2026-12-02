@@ -43,7 +43,7 @@ fn export_db(app: AppHandle, dest: String) -> Result<(), String> {
     fs::copy(&src, PathBuf::from(dest)).map(|_| ()).map_err(|e| e.to_string())
 }
 
-const RELEASES: &str = "https://github.com/Rotolino37/marea-releases/releases/download/";
+const RELEASES: &str = "https://github.com/Rotolino37/marea/releases/download/";
 
 /// Scarica il programma di installazione della nuova versione, lo avvia e chiude l'app.
 /// Accetta solo file delle release ufficiali del progetto su GitHub.
