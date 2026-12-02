@@ -4,8 +4,8 @@
   import { compact, dateLong, money, monthShort, pct } from '../core/format';
   import { downsample, monotonePath, niceTicks } from '../core/smooth';
 
-  let { points, mode = 'value', currency = 'EUR', height = 320, label = '' }:
-    { points: SeriesPoint[]; mode?: 'value' | 'gain'; currency?: string; height?: number; label?: string } = $props();
+  let { points, mode = 'value', style = 'smooth', currency = 'EUR', height = 320, label = '' }:
+    { points: SeriesPoint[]; mode?: 'value' | 'gain'; style?: 'smooth' | 'linear' | 'candle'; currency?: string; height?: number; label?: string } = $props();
 
   let width = $state(800);
   let hover = $state<number | null>(null);
@@ -41,8 +41,25 @@
     const budget = Math.max(40, Math.round(iw / 3));
     const main = segs.map((sg, k) => {
       const n = Math.max(2, Math.round((budget * sg.length) / pts.length));
-      return monotonePath(downsample(sg, n, yv).map((p) => [X(p.t), Y(yv(p))]), k === 0);
+      const xy = downsample(sg, n, yv).map((p) => [X(p.t), Y(yv(p))] as [number, number]);
+      return style === 'linear' ? xy.map(([x, y], i) => `${i || k ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join('') : monotonePath(xy, k === 0);
     }).join('');
+    // candele: apertura = chiusura del periodo precedente, massimo e minimo dei valori giornalieri del periodo
+    const candles: { x: number; w: number; o: number; h: number; l: number; c: number; d0: string; d1: string }[] = [];
+    if (style === 'candle') {
+      const maxC = Math.max(8, Math.floor(iw / 12));
+      const k = Math.max(1, Math.ceil(pts.length / maxC));
+      let prevC = yv(pts[0]);
+      for (let i = 0; i < pts.length; i += k) {
+        const b = pts.slice(i, i + k);
+        const vals = b.map(yv);
+        const o = prevC, c = vals[vals.length - 1];
+        candles.push({ x: X((b[0].t + b[b.length - 1].t) / 2), w: 0, o, c, h: Math.max(o, ...vals), l: Math.min(o, ...vals), d0: b[0].d, d1: b[b.length - 1].d });
+        prevC = c;
+      }
+      const w = Math.max(2, Math.min(14, (iw / candles.length) * 0.7));
+      for (const cd of candles) cd.w = w;
+    }
     // versato: gradini (cambia solo con i versamenti)
     let inv = '', invRev = '';
     const steps: [number, number][] = [];
@@ -70,7 +87,7 @@
     });
     const deposits = mode === 'value' ? steps.filter((_, i) => i > 0 && i % 2 === 0 && i < steps.length - 1) : [];
     const last = pts[pts.length - 1];
-    return { W, H, iw, ih, X, Y, main, inv, area, band, aboveClip, ticks: ticks.filter((v) => v >= lo && v <= hi), xt, zeroY: Y(0), last, deposits: deposits.length <= 60 ? deposits : [], lo, hi };
+    return { W, H, iw, ih, X, Y, main, inv, candles, area, band, aboveClip, ticks: ticks.filter((v) => v >= lo && v <= hi), xt, zeroY: Y(0), last, deposits: deposits.length <= 60 ? deposits : [], lo, hi };
   });
 
   function onMove(e: PointerEvent) {
@@ -92,7 +109,7 @@
   {#if !g}
     <div class="empty">{t("Servono almeno due giorni di dati per disegnare il grafico.")}</div>
   {:else}
-    {#key points.length + mode + points[0].d}
+    {#key points.length + mode + style + points[0].d}
     <svg width={g.W} height={g.H} viewBox="0 0 {g.W} {g.H}" role="img" aria-label={label || t('Andamento del portafoglio')} onpointermove={onMove} onpointerdown={onMove} onpointerleave={() => (hover = null)}>
       <defs>
         <linearGradient id="{uid}a" x1="0" y1="0" x2="0" y2="1">
@@ -113,7 +130,20 @@
       {/each}
       {#each g.xt as xt}<text x={xt.x} y={g.H - 8} text-anchor={xt.a} class="ax">{xt.l}</text>{/each}
 
-      {#if mode === 'value'}
+      {#if style === 'candle'}
+        {#if mode === 'value'}
+          <path d={g.inv} fill="none" stroke="var(--invested)" stroke-width="1.6" stroke-dasharray="4 4" />
+          {#each g.deposits as [x, y]}<circle cx={x} cy={y} r="2.6" fill="var(--surface)" stroke="var(--invested)" stroke-width="1.4" />{/each}
+        {/if}
+        <g class="fadein">
+          {#each g.candles as cd}
+            {@const up = cd.c >= cd.o}
+            <line x1={cd.x} x2={cd.x} y1={g.Y(cd.h)} y2={g.Y(cd.l)} stroke={up ? 'var(--gain-line)' : 'var(--loss-line)'} stroke-width="1.2" />
+            <rect x={cd.x - cd.w / 2} y={g.Y(Math.max(cd.o, cd.c))} width={cd.w} height={Math.max(1, Math.abs(g.Y(cd.o) - g.Y(cd.c)))} rx="1.5"
+              fill={up ? 'var(--gain-line)' : 'var(--loss-line)'} fill-opacity={up ? 0.9 : 0.9} />
+          {/each}
+        </g>
+      {:else if mode === 'value'}
         <path d={g.area} fill="url(#{uid}a)" class="fadein" />
         <path d={g.band} fill="var(--loss-line)" fill-opacity="0.16" class="fadein" />
         <path d={g.band} fill="var(--gain-line)" fill-opacity="0.2" clip-path="url(#{uid}up)" class="fadein" />
@@ -123,7 +153,9 @@
         <path d={g.area} fill="url(#{uid}a)" clip-path="url(#{uid}z1)" class="fadein" />
         <path d={g.area} fill="url(#{uid}l)" clip-path="url(#{uid}z2)" class="fadein" />
       {/if}
-      {#if mode === 'gain'}
+      {#if style === 'candle'}
+        <!-- nessuna linea: le candele bastano -->
+      {:else if mode === 'gain'}
         <path d={g.main} fill="none" stroke="var(--gain-line)" stroke-width="2.2" clip-path="url(#{uid}z1)" pathLength="1" class="draw" />
         <path d={g.main} fill="none" stroke="var(--loss-line)" stroke-width="2.2" clip-path="url(#{uid}z2)" pathLength="1" class="draw" />
       {:else}
@@ -142,13 +174,21 @@
     {/key}
     {#if hp}
       {@const left = Math.max(110, Math.min(g.W - 120, (g.X(hp.t) / g.W) * width))}
+      {@const cd = style === 'candle' ? g.candles.find((c) => c.d0 <= hp.d && hp.d <= c.d1) : null}
       <div class="tip" style="left:{left}px">
-        <b>{dateLong(hp.d)}</b>
-        {#if mode === 'value'}
+        <b>{cd && cd.d0 !== cd.d1 ? `${dateLong(cd.d0)} – ${dateLong(cd.d1)}` : dateLong(hp.d)}</b>
+        {#if cd}
+          <div class="ohlc num">
+            <span>{t('Apertura')}</span><span>{money(cd.o, currency)}</span><span>{t('Massimo')}</span><span>{money(cd.h, currency)}</span>
+            <span>{t('Minimo')}</span><span>{money(cd.l, currency)}</span><span>{t('Chiusura')}</span><span class={cd.c >= cd.o ? 'up' : 'down'}>{money(cd.c, currency)}</span>
+          </div>
+        {:else if mode === 'value'}
           <div class="tr"><span><i style="background:var(--accent)"></i>{t("Valore")}</span><span class="num">{money(hp.value, currency)}</span></div>
           <div class="tr"><span><i style="background:var(--invested)"></i>{t("Versato")}</span><span class="num">{money(hp.invested, currency)}</span></div>
         {/if}
+        {#if !cd}
         <div class="tr"><span><i style="background:{hp.gain < 0 ? 'var(--loss-line)' : 'var(--gain-line)'}"></i>{t("Guadagno")}</span><span class="num {hp.gain < 0 ? 'down' : 'up'}">{money(hp.gain, currency, 2, true)} <small>{pct(hp.invested ? (hp.gain / hp.invested) * 100 : 0)}</small></span></div>
+        {/if}
       </div>
     {/if}
   {/if}
@@ -171,5 +211,8 @@
   .tr { display: flex; justify-content: space-between; gap: 14px; line-height: 1.75; }
   .tr span:first-child { color: var(--text-2); display: inline-flex; align-items: center; gap: 7px; }
   .tr i { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
+  .ohlc { display: grid; grid-template-columns: auto auto; gap: 2px 14px; line-height: 1.6; }
+  .ohlc span:nth-child(odd) { color: var(--text-2); }
+  .ohlc span:nth-child(even) { text-align: right; }
   .tr small { color: inherit; opacity: 0.8; margin-left: 4px; }
 </style>

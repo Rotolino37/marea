@@ -35,7 +35,7 @@
     raf = requestAnimationFrame(step);
   }
 
-  const W = 320, H = 220, CX = 160, CY = 110, R = 78, L = 300;
+  const W = 320, H = 220, CX = 160, CY = 110, R = 86, L = 300;
   function pt(u: number, kk: number): [number, number] {
     const lx = CX - L / 2 + u * L, ly = CY;
     const a = -Math.PI / 2 + u * Math.PI * 2;
@@ -44,14 +44,14 @@
     return [lx + (cx - lx) * kk, ly + (cy - ly) * kk];
   }
   const paths = $derived(items.map((x) => {
-    const gap = items.length > 1 ? 0.007 : 0;
+    const gap = items.length > 1 ? 0.0045 : 0;
     const a = x.s + gap / 2, b = x.s + x.f - gap / 2;
-    const n = Math.max(2, Math.ceil((b - a) * 120));
+    const n = Math.max(2, Math.ceil((b - a) * 360));
     let d = '';
     for (let i = 0; i <= n; i++) { const [px, py] = pt(a + ((b - a) * i) / n, k); d += `${i ? 'L' : 'M'}${px.toFixed(2)} ${py.toFixed(2)}`; }
     return { ...x, d };
   }));
-  const sw = $derived(12 + 16 * k);
+  const sw = $derived(12 + 3 * k);
   const focus = $derived(items.find((x) => x.key === hover) || null);
 
   // dati a colpo d'occhio
@@ -83,11 +83,13 @@
   </div>
 </div>
 
+<div class="main">
 <div class="body">
   <div class="viz">
     <svg viewBox="0 0 {W} {H}" width="100%" role="img" aria-label={t('Composizione del portafoglio')}>
+      <circle cx={CX} cy={CY} r={R} fill="none" stroke="var(--line)" stroke-width={sw + 8} opacity={k * 0.55} />
       {#each paths as p (p.key)}
-        <path d={p.d} fill="none" stroke={p.c} stroke-width={hover === p.key ? sw + 5 : sw} stroke-linecap="butt" stroke-linejoin="round"
+        <path d={p.d} fill="none" stroke={p.c} stroke-width={hover === p.key ? sw + 6 : sw} stroke-linecap="butt" stroke-linejoin="round"
           opacity={hover && hover !== p.key ? 0.35 : 1} onpointerenter={() => (hover = p.key)} onpointerleave={() => (hover = null)} role="presentation" />
       {/each}
       <g opacity={Math.max(0, (k - 0.6) / 0.4)} class="center">
@@ -109,7 +111,7 @@
   <ul class="legend">
     {#each items as x (x.key)}
       <li class:on={hover === x.key} onpointerenter={() => (hover = x.key)} onpointerleave={() => (hover = null)}>
-        <span class="sw" style="background:{x.c}"></span><span class="n">{x.n}</span>
+        <span class="sw" style="background:{x.c}"></span><span class="n" title={x.n}>{#if x.sym}<b>{x.sym.replace(/\.[A-Z]+$/, '')}</b> {#if x.n !== x.sym}<span class="faint">{x.n}</span>{/if}{:else}{x.n}{/if}</span>
         <span class="p num">{num(x.f * 100, 1)}%</span><span class="v num">{money(app.disp(x.v), cur, 0)}</span>
       </li>
     {/each}
@@ -135,12 +137,13 @@
     {#if top}<span class="label sp">{t('Titolo più pesante')}</span><span class="small">{top.n} · <b class="num">{pct(top.f * 100, 1, false)}</b>{#if top.f > 0.5} <span class="tag warn">{t('oltre metà del portafoglio')}</span>{/if}</span>{/if}
   </div>
 </div>
+</div>
 
 <style>
   .head { display: flex; justify-content: space-between; align-items: center; padding: 16px 20px 0; gap: 12px; }
   .body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: center; padding: 8px 20px 6px; }
   .viz svg { display: block; max-height: 230px; }
-  .center .c1 { font: 680 22px var(--font); fill: var(--text); letter-spacing: -0.02em; }
+  .center .c1 { font: 680 24px var(--font); fill: var(--text); letter-spacing: -0.02em; }
   .center .c1.sm { font-size: 17px; }
   .c2 { font: 550 12px var(--font); fill: var(--text-3); }
   path { transition: stroke-width 0.15s, opacity 0.15s; cursor: default; }
@@ -148,6 +151,7 @@
   .legend li { display: flex; align-items: center; gap: 9px; padding: 6px 8px; margin: 0 -8px; border-radius: 7px; font-size: 13px; }
   .legend li.on { background: var(--surface-2); }
   .sw { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+  .n b { font-weight: 600; margin-right: 4px; }
   .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .p { color: var(--text-2); width: 50px; text-align: right; }
   .v { width: 84px; text-align: right; }
@@ -166,5 +170,11 @@
   .kv b { color: var(--text); font-weight: 600; }
   .sp { margin-top: 6px; }
   .small { font-size: 12.5px; }
+  @container (min-width: 900px) {
+    .main { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+    .body { padding-bottom: 18px; }
+    .glance { grid-template-columns: 1fr; border-top: 0; border-left: 1px solid var(--line); }
+    .blk + .blk { border-left: 0; border-top: 1px solid var(--line); }
+  }
   @container (max-width: 620px) { .body { grid-template-columns: 1fr; } .glance { grid-template-columns: 1fr; } .blk + .blk { border-left: 0; border-top: 1px solid var(--line); } }
 </style>

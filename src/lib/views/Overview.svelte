@@ -14,6 +14,10 @@
   const RANGES = [['1M', 31], ['3M', 92], ['6M', 183], ['YTD', -1], ['1A', 366], ['MAX', 0]] as const;
   let range = $state<string>('MAX');
   let mode = $state<'value' | 'gain'>('value');
+  type Style = 'smooth' | 'linear' | 'candle';
+  let style = $state<Style>((['smooth', 'linear', 'candle'] as const).find((x) => x === app.settings.chart_style) || 'smooth');
+  function setStyle(s: Style) { style = s; app.saveSetting('chart_style', s); }
+  const STYLES: [Style, string, string][] = [['smooth', 'curve', tk('Montagna a curve')], ['linear', 'area', tk('Montagna a spigoli')], ['candle', 'candle', tk('Candele')]];
   const r = $derived(app.result);
   const cur = $derived(app.displayCurrency);
 
@@ -90,12 +94,15 @@
             <button aria-pressed={mode === 'value'} onclick={() => (mode = 'value')}>{t("Valore e versato")}</button>
             <button aria-pressed={mode === 'gain'} onclick={() => (mode = 'gain')}>{t("Guadagno")}</button>
           </div>
+          <div class="seg icons" role="group" aria-label={t("Tipo di grafico")}>
+            {#each STYLES as [k, ic, l]}<button aria-pressed={style === k} onclick={() => setStyle(k)} title={t(l)} aria-label={t(l)}><Icon name={ic} size={16} /></button>{/each}
+          </div>
           <div class="seg" role="group" aria-label={t("Periodo")}>
             {#each RANGES as [k]}<button aria-pressed={range === k} onclick={() => (range = k)}>{k}</button>{/each}
           </div>
         </div>
       </div>
-      <PortfolioChart {points} {mode} currency={cur} height={330} />
+      <PortfolioChart {points} {mode} {style} currency={cur} height={330} />
       <div class="legend">
         <div><span class="sw" style="background:var(--accent)"></span><span class="lbl">{t("Valore attuale")}</span><b class="num">{money(D(r.value), cur)}</b></div>
         <div><span class="sw dash"></span><span class="lbl">{t("Totale versato")}</span><b class="num">{money(D(r.invested), cur)}</b></div>
@@ -134,10 +141,8 @@
       {/if}
     </section>
 
-    <div class="grid2">
-      <section class="card comp"><Composition result={r} /></section>
-      <section class="card"><div class="card-h"><h2>{t("Dettaglio del risultato")}</h2></div><div class="card-b"><Breakdown result={r} /></div></section>
-    </div>
+    <section class="card comp"><Composition result={r} /></section>
+    <section class="card comp"><div class="card-h"><h2>{t("Dettaglio del risultato")}</h2></div><div class="card-b"><Breakdown result={r} /></div></section>
 
     <Benchmarks result={r} />
   </div>
@@ -155,6 +160,7 @@
   .big { font-size: 42px; font-weight: 680; letter-spacing: -0.035em; line-height: 1.1; margin: 4px 0 8px; }
   .chip { display: inline-flex; font-size: 12.5px; font-weight: 600; padding: 3px 10px; border-radius: 99px; background: var(--surface-2); }
   .chip.up { background: var(--gain-soft); } .chip.down { background: var(--loss-soft); }
+  .seg.icons button { padding: 0 8px; display: grid; place-items: center; }
   .controls { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
   .legend { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--line); margin: 6px -20px 0; }
   .legend > div { padding: 14px 20px 14px; display: grid; grid-template-columns: auto 1fr; column-gap: 9px; align-items: center; }

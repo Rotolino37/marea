@@ -4,6 +4,8 @@
 
 - The guided tour appears only once, never again after updates.
 - Settings: choose whether to receive beta versions.
+- Overview chart: smooth area, angular area or candlesticks (open, high, low, close per period).
+- Composition: thinner ring on a full circle track, symbol and name in the legend; composition and result breakdown now use the full width, the breakdown in two columns with the total of costs and taxes paid.
 - Plan: assumption fields stay aligned when a label wraps; refresh icon centred in the sidebar.
 
 ## [2026.12.1-beta.2] - 2026-12-02

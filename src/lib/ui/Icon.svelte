@@ -26,6 +26,7 @@
     help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.2M12 17h.01"/>',
     shield: '<path d="M12 3 5 6v5c0 4.4 3 8.3 7 10 4-1.7 7-5.6 7-10V6z"/><path d="m9 12 2 2 4-4"/>',
     candle: '<path d="M7 4v3M7 15v5M17 4v5M17 17v3"/><rect x="4.5" y="7" width="5" height="8" rx="1"/><rect x="14.5" y="9" width="5" height="8" rx="1"/>',
+    curve: '<path d="M3 17C6 9.5 9 10 12 13.5S17.5 12 21 6v14H3z"/>',
     area: '<path d="M3 17 8.5 11l4 3.5L21 6v14H3z"/>',
     plan: '<path d="M4 20h16M6 16l4-5 3 3 5-7"/><path d="M15 7h3v3"/>',
     line: '<path d="M3 17 8.5 11l4 3.5L21 6"/>',
