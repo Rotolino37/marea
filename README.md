@@ -152,7 +152,6 @@ Releases: versions are `YYYY.M.N`, betas `YYYY.M.N-beta.K`. Bump the version in 
 - Code signing for the Windows installer
 - More statement formats, including PDF statements
 - Price sources from more exchanges' own data feeds
-- Optional local model (Ollama, LM Studio) for questions about your portfolio inside the app
 
 ## Disclaimer
 
