@@ -125,7 +125,7 @@ src-tauri         window, plugins, backup and update commands
 
 Translations: write user-facing text in Italian inside `t('…')` or `tk('…')` and add the phrase to `src/lib/i18n/{en,fr,de,es}.json`. `npm test` fails if any phrase is missing or a placeholder differs.
 
-Releases: versions are `YYYY.M.N`, betas `YYYY.M.N-beta.K`. Bump the version in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, add a section to `CHANGELOG.md`, then push a `vX.Y.Z` tag. The release workflow builds the Windows installer and publishes it; installed copies pick it up through the update check. The repository must be public for installed copies to see new releases.
+Releases: versions are `YYYY.M.N`, betas `YYYY.M.N-beta.K`. Bump the version in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, add a section to `CHANGELOG.md` and merge to `main`. When `main` carries a version without a release, the release workflow builds the Windows installer, creates the `vYYYY.M.N` tag and publishes the release (betas as pre-releases); installed copies pick it up through the update check. The repository must be public for installed copies to see new releases.
 
 ## Roadmap
 

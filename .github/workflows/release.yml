@@ -1,17 +1,55 @@
 name: Release
 
 # Versioni: AAAA.M.N, beta come AAAA.M.N-beta.K (pubblicate come prerelease).
-# Pubblica una versione: aggiorna "version" in package.json, src-tauri/tauri.conf.json e src-tauri/Cargo.toml,
-# aggiungi la sezione in CHANGELOG.md, poi:  git tag v0.1.0 && git push origin v0.1.0
+# Per pubblicare: aggiorna "version" in package.json, src-tauri/tauri.conf.json e src-tauri/Cargo.toml,
+# aggiungi la sezione in CHANGELOG.md e porta il commit su main. Se per quella versione non esiste
+# ancora un tag vX.Y.Z, il workflow compila il setup e crea tag e release. Funziona anche con un tag
+# spinto a mano o avviandolo da Actions (Run workflow).
 on:
   push:
+    branches: [main]
     tags: ['v*']
+  workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
+  decide:
+    runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.v.outputs.release }}
+      tag: ${{ steps.v.outputs.tag }}
+      title: ${{ steps.v.outputs.title }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        shell: bash
+        run: |
+          v=$(node -p "require('./package.json').version")
+          tag="v$v"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "title=Marea v$(echo "$v" | sed -E 's/-([a-z]+)\.([0-9]+)$/ - \1 \2/')" >> "$GITHUB_OUTPUT"
+          [[ "$v" == *-* ]] && echo "prerelease=true" >> "$GITHUB_OUTPUT" || echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF_TYPE" == "tag" && "$GITHUB_REF_NAME" != "$tag" ]]; then
+            echo "::error::Il tag $GITHUB_REF_NAME non corrisponde alla versione $v di package.json"; exit 1
+          fi
+          if [[ "$GITHUB_REF_TYPE" != "tag" ]] && gh release view "$tag" >/dev/null 2>&1; then
+            echo "release=false" >> "$GITHUB_OUTPUT"; echo "La release $tag esiste già: niente da fare."
+          else
+            echo "release=true" >> "$GITHUB_OUTPUT"; echo "Pubblico $tag."
+          fi
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   windows:
+    needs: decide
+    if: needs.decide.outputs.release == 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -27,10 +65,7 @@ jobs:
         id: notes
         shell: bash
         run: |
-          v="${GITHUB_REF_NAME#v}"
-          # titolo leggibile: v2026.12.1-beta.1 -> Marea v2026.12.1 - beta 1
-          title="Marea v$(echo "$v" | sed -E 's/-([a-z]+)\.([0-9]+)$/ - \1 \2/')"
-          echo "title=$title" >> "$GITHUB_OUTPUT"
+          v="${{ needs.decide.outputs.tag }}"; v="${v#v}"
           awk -v v="$v" '$0 ~ "^## \\[?"v"\\]?" {f=1; next} /^## / {f=0} f' CHANGELOG.md > notes.md
           [ -s notes.md ] || echo "Marea $v" > notes.md
           {
@@ -46,9 +81,10 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: ${{ steps.notes.outputs.title }}
+          tagName: ${{ needs.decide.outputs.tag }}
+          releaseName: ${{ needs.decide.outputs.title }}
           releaseBody: ${{ steps.notes.outputs.body }}
+          releaseCommitish: ${{ github.sha }}
           releaseDraft: false
-          prerelease: ${{ contains(github.ref_name, '-') }}
+          prerelease: ${{ needs.decide.outputs.prerelease }}
           args: --bundles nsis
