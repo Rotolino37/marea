@@ -2,16 +2,17 @@
 import { computePortfolio, fxSymbol, type MarketData, type PortfolioResult, type Series, valueAt } from '../core/engine';
 import type { Account, AliasLink, ImportRecord, Instrument, Quote, Tx } from '../core/types';
 import { isTauri, openDb, type Db } from '../data/db';
-import { loadAll, setSetting, type Profile } from '../data/repo';
+import { linkAlias, loadAll, loadSplits, setSetting, type Profile } from '../data/repo';
+import type { Suggestion } from '../market/recognize';
 import { t } from '../i18n/index.svelte';
 import { compareVersions, isPrerelease, newerVersion } from '../core/version';
 import { demoMode, getHistory, getQuote, invalidateQuotes } from '../market/service';
 
 export type Route =
   | { name: 'overview' } | { name: 'asset'; key: string } | { name: 'movements' } | { name: 'instruments' }
-  | { name: 'import' } | { name: 'report' };
+  | { name: 'import' } | { name: 'report' } | { name: 'plan' };
 
-export const TOUR_VERSION = 1; // aumentare solo se l'interfaccia cambia in modo sostanziale
+export const TOUR_VERSION = 2; // aumentare solo se l'interfaccia cambia in modo sostanziale
 export const APP_REPO = 'Rotolino37/marea';
 
 export interface UpdateInfo { version: string; url: string; notes: string; asset: string | null }
@@ -22,7 +23,7 @@ function parseHash(): Route {
   const h = location.hash.replace(/^#\/?/, '');
   const [name, ...rest] = h.split('/');
   if (name === 'asset' && rest[0]) return { name: 'asset', key: decodeURIComponent(rest.join('/')) };
-  if (['movements', 'instruments', 'import', 'report'].includes(name)) return { name } as Route;
+  if (['movements', 'instruments', 'import', 'report', 'plan'].includes(name)) return { name } as Route;
   return { name: 'overview' };
 }
 
@@ -40,6 +41,9 @@ class AppState {
   quotes = $state<Record<string, Quote>>({});
   history = $state<Record<string, Series>>({});
   histCurrency = $state<Record<string, string>>({});
+  splits = $state<Record<string, Record<string, number>>>({});
+  suggestions = $state<Suggestion[]>([]);
+  recognizing = $state(false);
   marketBusy = $state(false);
   marketError = $state<string | null>(null);
   lastUpdate = $state(0);
@@ -50,7 +54,7 @@ class AppState {
   settingsOpen = $state(false);
   update = $state<UpdateInfo | null>(null);
   updateOpen = $state(false);
-  version = $state('2026.12.1-beta.1');
+  version = $state('2026.12.1-beta.2');
   clock = $state(Date.now());
 
   get displayCurrency(): 'EUR' | 'USD' { return this.settings.display_currency === 'USD' ? 'USD' : 'EUR'; }
@@ -61,7 +65,7 @@ class AppState {
   currencyOf = (inst: Instrument): string =>
     this.quotes[inst.symbol]?.currency || this.histCurrency[inst.symbol] || inst.currency || 'EUR';
 
-  market = $derived.by<MarketData>(() => ({ history: this.history, quotes: this.quotes, currencyOf: this.currencyOf }));
+  market = $derived.by<MarketData>(() => ({ history: this.history, quotes: this.quotes, currencyOf: this.currencyOf, splits: this.splits }));
 
   result = $derived.by<PortfolioResult>(() =>
     computePortfolio(this.tx, this.aliases, this.instruments, this.market, { accountId: this.account, taxRate: this.taxRate }));
@@ -120,6 +124,7 @@ class AppState {
     const s = await loadAll(this.db!);
     this.accounts = s.accounts; this.tx = s.tx; this.aliases = s.aliases; this.instruments = s.instruments;
     this.imports = s.imports; this.profiles = s.profiles; this.settings = s.settings;
+    this.splits = await loadSplits(this.db!);
   }
 
   async saveSetting(key: string, value: string) {
@@ -166,6 +171,7 @@ class AppState {
           hist[s] = h.series; if (h.currency) cur[s] = h.currency; if (h.error && !h.series.length) err = h.error;
         }));
         this.history = hist; this.histCurrency = cur;
+        this.splits = await loadSplits(this.db!);
         if (err) this.marketError = err;
       }
       const bad = open.filter((i) => quotes[i.symbol]?.source === 'cache');
@@ -174,6 +180,49 @@ class AppState {
     } finally {
       this.marketBusy = false;
     }
+  }
+
+  /** Titoli con operazioni ma senza collegamento a una borsa. */
+  unlinkedAliases(): string[] {
+    const linked = new Set(this.aliases.filter((a) => a.instrument_id).map((a) => a.alias));
+    return [...new Set(this.tx.filter((t) => t.alias && (t.kind === 'buy' || t.kind === 'sell') && !linked.has(t.alias)).map((t) => t.alias!))];
+  }
+
+  /** Cerca e verifica sui prezzi il titolo di ogni nome non collegato. */
+  async recognizeAll(): Promise<Suggestion[]> {
+    if (this.recognizing) return this.suggestions;
+    this.recognizing = true;
+    try {
+      const { recognize } = await import('../market/recognize');
+      const prefer = [...new Set(this.instruments.map((i) => (i.symbol.includes('.') ? i.symbol.slice(i.symbol.lastIndexOf('.')) : '')).filter(Boolean))];
+      if (!prefer.length) prefer.push('.MI');
+      const out: Suggestion[] = [];
+      for (const alias of this.unlinkedAliases()) {
+        const s = await recognize(alias, this.tx.filter((t) => t.alias === alias), prefer);
+        if (s) out.push(s);
+      }
+      this.suggestions = out;
+      return out;
+    } finally { this.recognizing = false; }
+  }
+
+  async acceptSuggestions(list: Suggestion[]) {
+    for (const s of list) {
+      await linkAlias(this.db!, s.alias, { symbol: s.symbol, name: s.name, isin: s.isin, fund_currency: s.fund, type: s.type, exchange: null });
+    }
+    const done = new Set(list.map((s) => s.alias));
+    this.suggestions = this.suggestions.filter((s) => !done.has(s.alias));
+    await this.reload();
+    await this.refreshMarket(true);
+  }
+
+  /** Storico di simboli usati solo per i confronti (non in portafoglio). */
+  async loadExtraHistory(symbols: string[]) {
+    const missing = symbols.filter((s) => !this.history[s]?.length);
+    if (!missing.length || !this.db) return;
+    const hist = { ...this.history };
+    await Promise.all(missing.map(async (s) => { const h = await getHistory(this.db!, s, false); hist[s] = h.series; }));
+    this.history = hist;
   }
 
   /** Controlla su GitHub se esiste una versione più recente. manual=true: avvisa anche se sei aggiornato. */

@@ -147,6 +147,16 @@ export async function savePrices(db: Db, symbol: string, series: Series, meta: {
   await db.persist?.();
 }
 
+export async function saveSplits(db: Db, symbol: string, splits: { date: string; ratio: number }[]) {
+  for (const s of splits) await db.execute('INSERT OR REPLACE INTO splits(symbol, date, ratio) VALUES($1, $2, $3)', [symbol, s.date, s.ratio]);
+}
+
+export async function loadSplits(db: Db): Promise<Record<string, Record<string, number>>> {
+  const out: Record<string, Record<string, number>> = {};
+  for (const r of await db.select<{ symbol: string; date: string; ratio: number }>('SELECT * FROM splits')) (out[r.symbol] ||= {})[r.date] = r.ratio;
+  return out;
+}
+
 export interface PriceMeta { symbol: string; currency: string | null; exchange: string | null; name: string | null; last_price: number | null; prev_close: number | null; last_time: number | null; source: string | null; history_fetched: string | null }
 
 export async function getMeta(db: Db, symbol: string): Promise<PriceMeta | null> {

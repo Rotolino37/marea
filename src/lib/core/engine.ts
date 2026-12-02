@@ -8,6 +8,7 @@ export interface MarketData {
   history: Record<string, Series>;      // per simbolo, nella valuta di quotazione
   quotes: Record<string, Quote>;
   currencyOf: (inst: Instrument) => string; // valuta di quotazione effettiva
+  splits?: Record<string, Record<string, number>>; // simbolo → data → rapporto (4 = 1 azione diventa 4)
 }
 
 export interface Position {
@@ -31,7 +32,7 @@ export interface Position {
   marks: Series;         // prezzi impliciti delle operazioni, per strumenti senza quotazione
 }
 
-export interface SeriesPoint { d: string; t: number; value: number; invested: number; gain: number }
+export interface SeriesPoint { d: string; t: number; value: number; invested: number; gain: number; holdings: number; traded: number }
 
 export interface PortfolioResult {
   txs: Tx[];
@@ -157,11 +158,15 @@ export function computePortfolio(
   for (let t = toMs(txs[0].date), e = toMs(end); t <= e; t += dayMs) {
     const d = fromMs(t);
     while (ti < txs.length && txs[ti].date <= d) apply(txs[ti++]);
+    if (md.splits) for (const p of pos.values()) {
+      const r = p.inst && p.qty > 0 ? md.splits[p.inst.symbol]?.[d] : undefined;
+      if (r && r > 0) p.qty *= r;
+    }
     let v = 0;
     for (const p of pos.values()) if (p.qty > 0) v += p.qty * priceAt(p, d);
     const inv = res.hasCashFlows ? invested : -tradeCash;
     const value = (res.hasCashFlows ? cash : 0) + v;
-    res.series.push({ d, t, value, invested: inv, gain: value - inv });
+    res.series.push({ d, t, value, invested: inv, gain: value - inv, holdings: v, traded: -tradeCash });
   }
   while (ti < txs.length) apply(txs[ti++]);
 
@@ -205,7 +210,7 @@ export function computePortfolio(
   res.net = res.gain - res.taxEstimate;
   res.dayPct = value - day ? (day / (value - day)) * 100 : 0;
   const last = res.series[res.series.length - 1];
-  if (last && last.d === today()) { last.value = res.value; last.gain = res.gain; last.invested = res.invested; }
+  if (last && last.d === today()) { last.value = res.value; last.gain = res.gain; last.invested = res.invested; last.holdings = res.valueHoldings; }
   return res;
 }
 

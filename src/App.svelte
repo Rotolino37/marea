@@ -3,6 +3,8 @@
   import { app } from './lib/stores/app.svelte';
   import { exchangeOfSymbol, sessionState } from './lib/core/markets';
   import Icon from './lib/ui/Icon.svelte';
+  import { isTauri } from './lib/data/db';
+  import { buildSnapshot } from './lib/core/snapshot';
   import Logo from './lib/ui/Logo.svelte';
   import Overview from './lib/views/Overview.svelte';
   import Asset from './lib/views/Asset.svelte';
@@ -10,6 +12,7 @@
   import Instruments from './lib/views/Instruments.svelte';
   import Import from './lib/views/Import.svelte';
   import Report from './lib/views/Report.svelte';
+  import Plan from './lib/views/Plan.svelte';
   import Settings from './lib/views/Settings.svelte';
   import Tour from './lib/views/Tour.svelte';
   import UpdateDialog from './lib/views/UpdateDialog.svelte';
@@ -21,6 +24,7 @@
     { id: 'movements', label: tk('Movimenti'), icon: 'list' },
     { id: 'instruments', label: tk('Strumenti'), icon: 'link' },
     { id: 'import', label: tk('Importa'), icon: 'upload' },
+    { id: 'plan', label: tk('Pianifica'), icon: 'plan' },
     { id: 'report', label: tk('Report'), icon: 'report' },
   ] as const;
 
@@ -43,6 +47,15 @@
     try { localStorage.setItem('marea-theme', theme); } catch { /* */ }
   }
   const unlinked = $derived(app.result.positions.filter((p) => p.priceState === 'unmapped').length);
+
+  // connettore MCP: aggiorna la fotografia locale quando cambiano i dati (solo se attivo)
+  let snapTimer = 0;
+  $effect(() => {
+    if (!app.ready || !isTauri() || app.settings.mcp_enabled !== '1') return;
+    const json = JSON.stringify(buildSnapshot(app.result, app.version, app.taxRate));
+    clearTimeout(snapTimer);
+    snapTimer = window.setTimeout(() => { import('@tauri-apps/api/core').then(({ invoke }) => invoke('write_mcp_snapshot', { json })).catch(() => {}); }, 1500);
+  });
 </script>
 
 <div class="shell">
@@ -88,7 +101,8 @@
           {:else if app.route.name === 'movements'}<Movements />
           {:else if app.route.name === 'instruments'}<Instruments />
           {:else if app.route.name === 'import'}<Import />
-          {:else if app.route.name === 'report'}<Report />{/if}
+          {:else if app.route.name === 'report'}<Report />
+          {:else if app.route.name === 'plan'}<Plan />{/if}
         </div>
       {/key}
     {/if}
@@ -124,7 +138,8 @@
   .dot.pre { background: var(--warn); }
   @keyframes pulse { 0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--gain-line) 50%, transparent); } 70%, 100% { box-shadow: 0 0 0 7px transparent; } }
   .update { display: flex; align-items: center; gap: 8px; border: 1px solid var(--accent); background: var(--accent-soft); color: var(--accent-2); border-radius: 10px; padding: 9px 10px; font-size: 12.5px; font-weight: 600; margin-bottom: 8px; text-align: left; }
-  .tools { display: flex; justify-content: space-between; padding: 4px 2px 0; border-top: 1px solid var(--line); padding-top: 10px; }
+  .tools { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); justify-items: center; align-items: center; border-top: 1px solid var(--line); padding: 10px 0 0; }
+  .session > div { min-width: 0; }
   .spin { display: inline-grid; animation: spin 0.9s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
   main { overflow-y: auto; min-width: 0; outline: none; }
@@ -142,7 +157,7 @@
     .brand span, nav a span, .session div, .update span { display: none; }
     .brand { padding-left: 5px; } nav a { justify-content: center; }
     .badge { position: absolute; top: 2px; right: 2px; min-width: 16px; height: 16px; }
-    .tools { flex-direction: column; align-items: center; gap: 4px; }
+    .tools { grid-template-columns: 1fr; gap: 4px; }
     .view { padding: 22px 18px 56px; }
   }
   @media print {

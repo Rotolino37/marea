@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Suggestions from '../ui/Suggestions.svelte';
   import { t, tk } from '../i18n/index.svelte';
   import { app } from '../stores/app.svelte';
   import { buildRows, groupRows, type BuildResult } from '../core/build';
@@ -277,6 +278,7 @@
   <div class="stack">
     <div class="banner ok"><Icon name="check" /><div><b>{t('Importati {n} movimenti.', { n: result.added })}</b> {result.duplicates ? t('{n} erano già presenti.', { n: result.duplicates }) + ' ' : ''}{result.skippedPending ? t('{n} non contabilizzati saltati.', { n: result.skippedPending }) : ''}</div></div>
     {#if stillUnlinked.length}
+      <Suggestions auto />
       <section class="card">
         <div class="card-h"><h2>{t("Collega i nuovi titoli")}</h2><span class="hint">{t("Per ognuno scegli la borsa dove l'hai comprato: serve per i prezzi.")}</span></div>
         <div class="groups">

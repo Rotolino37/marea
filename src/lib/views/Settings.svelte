@@ -38,6 +38,26 @@
     await invoke('export_db', { dest });
     app.toast(t('Copia del database salvata.'), 'ok');
   }
+  // connettore MCP
+  let mcp = $state<{ exe: string; claude_config: string | null; installed: boolean } | null>(null);
+  const mcpOn = $derived(app.settings.mcp_enabled === '1');
+  $effect(() => { if (app.settingsOpen && isTauri()) import('@tauri-apps/api/core').then(({ invoke }) => invoke<typeof mcp>('mcp_info')).then((v) => (mcp = v)).catch(() => {}); });
+  const snippet = $derived(JSON.stringify({ mcpServers: { marea: { command: mcp?.exe || 'marea.exe', args: ['--mcp'] } } }, null, 2));
+  async function toggleMcp(on: boolean) {
+    await app.saveSetting('mcp_enabled', on ? '1' : '0');
+    if (!on && isTauri()) { const { invoke } = await import('@tauri-apps/api/core'); await invoke('clear_mcp_snapshot').catch(() => {}); }
+  }
+  async function addToClaude() {
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      const p = await invoke<string>('install_claude_config');
+      if (!mcpOn) await toggleMcp(true);
+      mcp = await invoke<typeof mcp>('mcp_info');
+      app.toast(t('Aggiunto a Claude Desktop ({p}). Riavvia Claude Desktop per usarlo.', { p }), 'ok');
+    } catch (e) { app.toast(t('Configurazione non riuscita: {e}', { e: String(e) }), 'bad'); }
+  }
+  async function copySnippet() { try { await navigator.clipboard.writeText(snippet); app.toast(t('Configurazione copiata.'), 'ok'); } catch { /* */ } }
+
   async function resetDemo() {
     const { resetBrowserDb } = await import('../data/browser-db');
     resetBrowserDb(); location.reload();
@@ -81,6 +101,21 @@
     {/if}
   </section>
   <section>
+    <h3>{t("Connettore AI (MCP)")}</h3>
+    <label class="check"><input type="checkbox" checked={mcpOn} disabled={!isTauri()} onchange={(e) => toggleMcp(e.currentTarget.checked)} />
+      <span><b>{t("Permetti agli assistenti AI sul tuo computer di leggere il portafoglio")}</b><span class="hint">{t("Solo in locale e in sola lettura: Marea scrive una fotografia dei dati nella sua cartella e l'assistente (Claude Desktop, LM Studio, altri client MCP) la legge avviando Marea in modalità connettore. Niente passa da internet, salvo ciò che l'assistente stesso invia al suo modello.")}</span></span></label>
+    {#if mcpOn && isTauri()}
+      <div class="btns">
+        <button class="btn primary" onclick={addToClaude}><Icon name="link" size={15} />{mcp?.installed ? t("Aggiorna in Claude Desktop") : t("Aggiungi a Claude Desktop")}</button>
+        <button class="btn" onclick={copySnippet}><Icon name="file" size={15} />{t("Copia configurazione")}</button>
+      </div>
+      <pre class="code">{snippet}</pre>
+      <p class="hint">{t("Strumenti disponibili: riepilogo, posizioni, singola posizione, movimenti con filtri, andamento, simulazione PAC.")}</p>
+    {:else if !isTauri()}
+      <p class="hint">{t("Disponibile nell'app installata.")}</p>
+    {/if}
+  </section>
+  <section>
     <h3>{t("Aiuto")}</h3>
     <div class="btns">
       <button class="btn" onclick={() => { app.settingsOpen = false; app.tourOpen = true; }}><Icon name="help" size={15} />{t("Rivedi il tutorial")}</button>
@@ -95,11 +130,14 @@
   section { display: grid; gap: 10px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
   section:last-child { border-bottom: 0; padding-bottom: 0; }
   h3 { font-size: 13px; color: var(--text-2); }
-  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+  .row .field { align-content: start; }
+  .code { margin: 0; padding: 10px 12px; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-sm); font: 12px/1.5 ui-monospace, Consolas, monospace; overflow-x: auto; white-space: pre; }
   .check { display: flex; gap: 10px; align-items: flex-start; }
   .check input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--accent); }
   .check span { display: grid; gap: 2px; }
   .check b { font-weight: 580; }
   .btns { display: flex; gap: 8px; flex-wrap: wrap; }
   .path { word-break: break-all; color: var(--text-2); }
+  #lang { justify-self: start; min-width: 280px; }
 </style>

@@ -1,3 +1,6 @@
+pub mod mcp;
+
+use serde_json::{json, Value};
 use std::fs;
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager};
@@ -68,6 +71,68 @@ async fn install_update(app: AppHandle, url: String) -> Result<(), String> {
     Ok(())
 }
 
+/// Fotografia del portafoglio per il connettore MCP. Scritta solo se il connettore è attivo.
+#[tauri::command]
+fn write_mcp_snapshot(app: AppHandle, json: String) -> Result<(), String> {
+    serde_json::from_str::<Value>(&json).map_err(|e| e.to_string())?;
+    let dir = data_dir(&app)?;
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let tmp = dir.join("mcp-snapshot.tmp");
+    fs::write(&tmp, json).map_err(|e| e.to_string())?;
+    fs::rename(&tmp, dir.join(mcp::SNAPSHOT)).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn clear_mcp_snapshot(app: AppHandle) -> Result<(), String> {
+    let p = data_dir(&app)?.join(mcp::SNAPSHOT);
+    if p.exists() { fs::remove_file(p).map_err(|e| e.to_string())?; }
+    Ok(())
+}
+
+fn claude_config_path() -> Option<PathBuf> {
+    let base = if cfg!(target_os = "windows") {
+        std::env::var_os("APPDATA").map(PathBuf::from)
+    } else if cfg!(target_os = "macos") {
+        std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Library").join("Application Support"))
+    } else {
+        std::env::var_os("XDG_CONFIG_HOME").filter(|v| !v.is_empty()).map(PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
+    }?;
+    Some(base.join("Claude").join("claude_desktop_config.json"))
+}
+
+/// Percorso dell'eseguibile e stato della configurazione di Claude Desktop.
+#[tauri::command]
+fn mcp_info() -> Result<Value, String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?.to_string_lossy().into_owned();
+    let cfg = claude_config_path();
+    let installed = cfg.as_ref().and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .map(|v| v["mcpServers"]["marea"]["command"].as_str() == Some(exe.as_str()))
+        .unwrap_or(false);
+    Ok(json!({ "exe": exe, "claude_config": cfg.map(|p| p.to_string_lossy().into_owned()), "installed": installed }))
+}
+
+/// Aggiunge Marea ai server MCP di Claude Desktop, con copia di sicurezza del file originale.
+#[tauri::command]
+fn install_claude_config() -> Result<String, String> {
+    let path = claude_config_path().ok_or("cartella di Claude Desktop non trovata")?;
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?.to_string_lossy().into_owned();
+    let mut cfg: Value = if path.exists() {
+        let text = fs::read_to_string(&path).map_err(|e| e.to_string())?;
+        fs::write(path.with_extension("json.bak"), &text).map_err(|e| e.to_string())?;
+        if text.trim().is_empty() { json!({}) } else { serde_json::from_str(&text).map_err(|e| format!("il file di Claude Desktop non è JSON valido: {e}"))? }
+    } else {
+        fs::create_dir_all(path.parent().unwrap()).map_err(|e| e.to_string())?;
+        json!({})
+    };
+    if !cfg.is_object() { return Err("il file di Claude Desktop ha un formato inatteso".into()); }
+    if !cfg["mcpServers"].is_object() { cfg["mcpServers"] = json!({}); }
+    cfg["mcpServers"]["marea"] = json!({ "command": exe, "args": ["--mcp"] });
+    fs::write(&path, serde_json::to_string_pretty(&cfg).unwrap()).map_err(|e| e.to_string())?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -75,7 +140,7 @@ pub fn run() {
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![data_path, backup_db, export_db, install_update])
+        .invoke_handler(tauri::generate_handler![data_path, backup_db, export_db, install_update, write_mcp_snapshot, clear_mcp_snapshot, mcp_info, install_claude_config])
         .run(tauri::generate_context!())
         .expect("errore durante l'avvio di Marea");
 }

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Suggestions from '../ui/Suggestions.svelte';
+  const kindLabel = (ty: string) => (/azion|equity|stock/i.test(ty) ? t('Azione') : /etf/i.test(ty) ? 'ETF' : ty);
   import { t, tk } from '../i18n/index.svelte';
   import { app } from '../stores/app.svelte';
   import { dateTimeIt, money, qty } from '../core/format';
@@ -42,6 +44,8 @@
 <div class="stack">
   {#if toLink}<div class="banner warn"><Icon name="alert" /><div><b>{toLink === 1 ? t('Un titolo in portafoglio non è collegato.') : t('{n} titoli in portafoglio non sono collegati.', { n: toLink })}</b> {t("Finché non lo colleghi, vale l'ultimo prezzo di acquisto.")}</div></div>{/if}
 
+  <Suggestions />
+
   <section class="card" data-tour="instruments">
     <div class="card-h"><h2>{t("Titoli nei movimenti")}</h2></div>
     {#if !rows.length}
@@ -57,12 +61,12 @@
               <td class="n num">{r.s.n}</td>
               <td class="n num">{Math.abs(r.s.qty) < 1e-6 ? '0' : qty(r.s.qty)}</td>
               <td>
-                {#if r.inst}<span class="num nm">{r.inst.symbol}</span><span class="sub">{r.inst.name || ''}{ex ? ` · ${t(ex.name)}` : ''}</span>
+                {#if r.inst}<span class="num nm">{r.inst.symbol}</span>{#if r.inst.type}<span class="kind">{kindLabel(r.inst.type)}</span>{/if}<span class="sub">{r.inst.name || ''}{ex ? ` · ${t(ex.name)}` : ''}</span>
                 {:else if Math.abs(r.s.qty) < 1e-6}<span class="tag">{t("Posizione chiusa")}</span>
                 {:else}<span class="tag warn">{t("Da collegare")}</span>{/if}
               </td>
               <td class="n">
-                <button class="btn sm" onclick={() => { target = { alias: r.alias, isin: r.s.isin }; linkOpen = true; }}>{r.inst ? 'Cambia' : 'Collega'}</button>
+                <button class="btn sm" onclick={() => { target = { alias: r.alias, isin: r.s.isin }; linkOpen = true; }}>{r.inst ? t('Cambia') : t('Collega')}</button>
                 {#if r.inst}<button class="icon-btn" title={t("Scollega")} aria-label={t('Scollega {x}', { x: r.alias })} onclick={async () => { await unlinkAlias(app.db!, r.alias); await app.reload(); }}><Icon name="x" size={15} /></button>{/if}
               </td>
             </tr>
@@ -98,6 +102,7 @@
 <LinkDialog bind:open={linkOpen} alias={target.alias} isin={target.isin} exchangeCode={app.tx.find((t) => t.alias === target.alias && t.exchange)?.exchange ?? null} />
 
 <style>
+  .kind { margin-left: 8px; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 99px; background: var(--surface-2); border: 1px solid var(--line); color: var(--text-2); vertical-align: 1px; }
   .page { margin-bottom: 20px; } .page p { margin-top: 4px; font-size: 13.5px; max-width: 80ch; }
   .stack { display: grid; gap: 18px; }
   .nm { font-weight: 600; }

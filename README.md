@@ -37,6 +37,7 @@ Your broker shows a balance. Marea shows the whole story: every deposit, every p
 - Rows that are pending or cancelled are left out until they are final.
 - When a group of rows is ambiguous (a card payment, an unknown transaction type), Marea asks you once and remembers your answer for the next import of that format.
 - Every import can be undone.
+- Securities are recognised automatically. Marea looks up each name from your statement by ISIN and by name, then checks the prices you actually paid against that day's close on every candidate exchange. Only a listing where your trades match is proposed, with "N of N trades match" next to it, and nothing is linked until you confirm.
 
 **Prices from the right exchange**
 - Each holding is linked to a listing: XD9U on Borsa Italiana, VWCE on Xetra, AAPL on Nasdaq. You choose the exchange where you bought it; Marea suggests listings by ISIN or name.
@@ -49,6 +50,23 @@ Your broker shows a balance. Marea shows the whole story: every deposit, every p
 - A gain-only view, ranges from one month to the full history, and every figure in euro or US dollar at each day's exchange rate.
 - Positions with average cost, today's move, weight and a 60-day sparkline; allocation; a breakdown of realised gains, dividends, interest, stamp duty, transaction tax and fees.
 - Estimated tax on unrealised gains (26% by default, configurable) and the resulting net gain.
+- Composition as a donut or a bar, morphing from one to the other, with each holding's contribution to the gain, fund currency exposure, ETF/stock/cash split and the heaviest position.
+- Stocks as well as ETFs: Borsa Italiana's equity pages for Milan shares, and stock splits from the price feed applied to your quantities.
+
+**What if you had bought the index?**
+- "If you had invested in…" replays your own buys and sells, same amounts on the same days, into model portfolios like those popular on justETF and extraETF: MSCI World, FTSE All-World, S&P 500, World 88/12, 60/40 stocks and bonds, 80/20 stocks and gold. You see what each would be worth today next to your holdings.
+
+**Plan ahead**
+- A FIRE planner, a savings-plan (PAC) calculator and a goal calculator that start from your real numbers: current value, your average monthly contributions over the last year and your tax rate are filled in for you.
+- Pessimistic, medium and optimistic returns, inflation, withdrawal rate, pensions and one-off income. The chart continues your actual portfolio line into the projection, with the capital you need and the accumulation and FIRE phases marked.
+- Save scenarios and compare them later.
+
+<p align="center">
+  <img src="docs/media/plan.png" alt="FIRE planner with scenarios and projected capital" width="900">
+</p>
+
+**Ask your AI assistant, locally**
+- An optional MCP connector lets assistants on your computer (Claude Desktop, LM Studio, any MCP client) read your portfolio: summary, positions, transactions with filters, performance and a savings-plan simulation. It is off by default, read-only, and runs as `marea --mcp` on your machine; Settings adds it to Claude Desktop with one click.
 
 <p align="center">
   <img src="docs/media/security.png" alt="Security page with candlestick chart, average price line and purchase markers" width="900">
@@ -99,7 +117,8 @@ Windows 10 and 11 (x64). macOS and Linux builds will follow.
 
 - Everything lives in one SQLite file: `%APPDATA%\io.github.rotolino37.marea\marea.db` on Windows. Settings → Data opens the folder and saves a copy anywhere you like.
 - Before any database schema change, Marea copies the file to the `backups` folder next to it.
-- The only network requests go to the price sources (Yahoo Finance, Borsa Italiana) for the symbols you hold and to GitHub to check for a new version. No analytics, no telemetry.
+- The only network requests go to the price sources (Yahoo Finance, Borsa Italiana) for the symbols you hold and for the model portfolios, and to GitHub to check for a new version. No analytics, no telemetry.
+- The AI connector, when you turn it on, writes `mcp-snapshot.json` next to the database. The connector reads only that file and never writes. What the assistant then sends to its own model is up to the assistant you use.
 
 ## Development
 
@@ -133,6 +152,7 @@ Releases: versions are `YYYY.M.N`, betas `YYYY.M.N-beta.K`. Bump the version in 
 - Code signing for the Windows installer
 - More statement formats, including PDF statements
 - Price sources from more exchanges' own data feeds
+- Optional local model (Ollama, LM Studio) for questions about your portfolio inside the app
 
 ## Disclaimer
 

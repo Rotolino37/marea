@@ -83,7 +83,7 @@
         <button role="radio" aria-checked={exId === e.id} class:on={exId === e.id} onclick={() => (exId = e.id)}>{t(e.short)}</button>
       {/each}
     </div>
-    <span class="hint">{t("Lo stesso ETF ha un prezzo diverso su ogni borsa. Scegli quella indicata nella conferma d'ordine: per Fineco e la maggior parte delle banche italiane è Milano.")}</span>
+    <span class="hint">{t("Lo stesso titolo ha un prezzo diverso su ogni borsa. Scegli quella indicata nella conferma d'ordine: per Fineco e la maggior parte delle banche italiane è Milano.")}</span>
   </div>
 
   <div class="field">

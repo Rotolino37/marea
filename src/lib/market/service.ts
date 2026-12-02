@@ -3,7 +3,7 @@ import type { Series } from '../core/engine';
 import { exchangeOfSymbol } from '../core/markets';
 import type { Candle, Instrument, Quote } from '../core/types';
 import { isTauri, type Db } from '../data/db';
-import { getMeta, loadPrices, saveQuoteMeta, savePrices } from '../data/repo';
+import { getMeta, loadPrices, saveQuoteMeta, savePrices, saveSplits } from '../data/repo';
 import * as bi from './borsaitaliana';
 import { demoDaily, demoIntraday, demoQuote, demoSearch } from './demo';
 import * as yahoo from './yahoo';
@@ -87,6 +87,7 @@ export async function getHistory(db: Db, symbol: string, force = false): Promise
       const off = r.meta.gmtoffset || 0;
       const series: Series = r.candles.map((c) => [new Date(c.t + off * 1000).toISOString().slice(0, 10), +c.c.toFixed(6)]);
       await savePrices(db, symbol, series, { currency: r.meta.currency, exchange: r.meta.fullExchangeName || r.meta.exchangeName, name: r.meta.longName || r.meta.shortName });
+      if (r.splits.length) await saveSplits(db, symbol, r.splits);
     } catch (e) { error = (e as Error).message; }
   }
   const m2 = await getMeta(db, symbol);

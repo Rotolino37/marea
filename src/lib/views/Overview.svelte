@@ -8,7 +8,8 @@
   import PortfolioChart from '../ui/PortfolioChart.svelte';
   import Sparkline from '../ui/Sparkline.svelte';
   import Breakdown from '../ui/Breakdown.svelte';
-  import Allocation from '../ui/Allocation.svelte';
+  import Composition from '../ui/Composition.svelte';
+  import Benchmarks from '../ui/Benchmarks.svelte';
 
   const RANGES = [['1M', 31], ['3M', 92], ['6M', 183], ['YTD', -1], ['1A', 366], ['MAX', 0]] as const;
   let range = $state<string>('MAX');
@@ -134,9 +135,11 @@
     </section>
 
     <div class="grid2">
-      <section class="card"><div class="card-h"><h2>{t("Composizione")}</h2></div><div class="card-b"><Allocation result={r} /></div></section>
+      <section class="card comp"><Composition result={r} /></section>
       <section class="card"><div class="card-h"><h2>{t("Dettaglio del risultato")}</h2></div><div class="card-b"><Breakdown result={r} /></div></section>
     </div>
+
+    <Benchmarks result={r} />
   </div>
 {/if}
 
@@ -146,6 +149,7 @@
   .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   .stack { display: grid; gap: 18px; }
   .stack > * { min-width: 0; }
+  .comp { container-type: inline-size; }
   .hero { padding: 20px 20px 8px; }
   .hero-h { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; align-items: flex-start; margin-bottom: 8px; }
   .big { font-size: 42px; font-weight: 680; letter-spacing: -0.035em; line-height: 1.1; margin: 4px 0 8px; }
@@ -164,7 +168,7 @@
   .sw.ring { width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--text-3); }
   .nm { font-weight: 600; }
   .spark { width: 110px; }
-  .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+  .grid2 { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 18px; align-items: start; }
   .empty { padding: 56px 24px; display: grid; gap: 12px; justify-items: center; text-align: center; }
   .empty p { max-width: 52ch; }
   .ico { width: 54px; height: 54px; border-radius: 14px; background: var(--accent-soft); color: var(--accent-2); display: grid; place-items: center; margin-bottom: 4px; }

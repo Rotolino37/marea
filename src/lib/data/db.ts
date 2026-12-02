@@ -23,6 +23,8 @@ export const MIGRATIONS: string[] = [
    CREATE TABLE IF NOT EXISTS prices(symbol TEXT NOT NULL, date TEXT NOT NULL, close REAL NOT NULL, PRIMARY KEY(symbol, date));
    CREATE TABLE IF NOT EXISTS price_meta(symbol TEXT PRIMARY KEY, currency TEXT, exchange TEXT, name TEXT, last_price REAL, prev_close REAL, last_time INTEGER, source TEXT, history_fetched TEXT);
    CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);`,
+  // 2: frazionamenti azionari (split) per correggere le quantità
+  `CREATE TABLE IF NOT EXISTS splits(symbol TEXT NOT NULL, date TEXT NOT NULL, ratio REAL NOT NULL, PRIMARY KEY(symbol, date));`,
 ];
 
 export async function migrate(db: Db, beforeMigrate?: (from: number, to: number) => Promise<void>): Promise<void> {

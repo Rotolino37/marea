@@ -1,5 +1,16 @@
 # Changelog
 
+## [2026.12.1-beta.2] - 2026-12-02
+
+- Automatic recognition of securities: each name in the statement is looked up by ISIN and name and checked against your purchase prices on every candidate exchange; confirm one or all.
+- Stocks: Borsa Italiana equity pages, stock splits applied to quantities, stock or ETF label on each security.
+- Plan: FIRE planner, savings-plan and goal calculators prefilled from your portfolio, with three scenarios, pensions, one-off income, inflation and tax; saved scenarios.
+- "If you had invested in…": your own cash flows replayed into six model portfolios (MSCI World, FTSE All-World, S&P 500, World 88/12, 60/40, 80/20 with gold).
+- Composition as donut or bar with an animated transition, plus contribution to gain, fund currency exposure, type split and largest holding.
+- Local, read-only MCP connector (`marea --mcp`) for AI assistants, with one-click setup for Claude Desktop.
+- Guided tour: smoother transitions, no flicker between steps, new step for Plan.
+- Fixed alignment of the sidebar tools and of the Settings controls.
+
 ## [2026.12.1-beta.1] - 2026-12-02
 
 First beta.

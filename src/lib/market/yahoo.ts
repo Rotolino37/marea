@@ -9,7 +9,7 @@ export interface ChartMeta {
   regularMarketDayHigh?: number; regularMarketDayLow?: number; regularMarketVolume?: number;
   longName?: string; shortName?: string; exchangeTimezoneName?: string; gmtoffset?: number;
 }
-export interface ChartResult { meta: ChartMeta; candles: Candle[] }
+export interface ChartResult { meta: ChartMeta; candles: Candle[]; splits: { date: string; ratio: number }[] }
 
 export async function chart(symbol: string, range: string, interval: string): Promise<ChartResult> {
   const q = encodeURIComponent(symbol);
@@ -27,7 +27,11 @@ export async function chart(symbol: string, range: string, interval: string): Pr
     candles.push({ t: ts[i] * 1000, o, h, l, c, v: qq.volume?.[i] ?? 0 });
   }
   void adj;
-  return { meta: res.meta || {}, candles };
+  const off = (res.meta?.gmtoffset || 0) * 1000;
+  const splits = Object.values<any>(res.events?.splits || {})
+    .filter((x) => x.numerator > 0 && x.denominator > 0)
+    .map((x) => ({ date: new Date(x.date * 1000 + off).toISOString().slice(0, 10), ratio: x.numerator / x.denominator }));
+  return { meta: res.meta || {}, candles, splits };
 }
 
 export interface SearchHit { symbol: string; name: string; exchange: string; type: string }

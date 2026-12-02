@@ -27,6 +27,7 @@
     shield: '<path d="M12 3 5 6v5c0 4.4 3 8.3 7 10 4-1.7 7-5.6 7-10V6z"/><path d="m9 12 2 2 4-4"/>',
     candle: '<path d="M7 4v3M7 15v5M17 4v5M17 17v3"/><rect x="4.5" y="7" width="5" height="8" rx="1"/><rect x="14.5" y="9" width="5" height="8" rx="1"/>',
     area: '<path d="M3 17 8.5 11l4 3.5L21 6v14H3z"/>',
+    plan: '<path d="M4 20h16M6 16l4-5 3 3 5-7"/><path d="M15 7h3v3"/>',
     line: '<path d="M3 17 8.5 11l4 3.5L21 6"/>',
     bars: '<path d="M7 4v16M4.5 8H7M7 15h2.5M17 6v14M14.5 9H17M17 17h2.5"/>',
     external: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
