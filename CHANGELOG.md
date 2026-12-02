@@ -1,5 +1,28 @@
 # Changelog
 
+## [2026.12.1-beta.7] - 2026-12-02
+
+- Server version for Docker and Proxmox LXC. Open Marea in a browser or add it to the phone's home screen. Each user has their own portfolio, encrypted in the browser with their password: the server stores only unreadable data and the administrator cannot read it.
+- Mandatory security on the server:
+  - first setup only with the one-time code written to `setup.txt` in the data folder;
+  - an administrator account with two-factor sign-in (TOTP) before anything else works;
+  - two-factor sign-in required for every user;
+  - recovery code for lost passwords;
+  - all server files encrypted with a master key;
+  - daily encrypted backups.
+- Admin console:
+  - users: invite links with QR code, disable, unlock, sign out, reset 2FA and delete (destructive actions require the admin's own code);
+  - global settings and the event log;
+  - server status, with a check for new versions.
+- Proxmox: a single command on the node creates the LXC container and installs Marea as a systemd service. Updates with `marea-update`.
+- Docker: image `ghcr.io/rotolino37/marea` (amd64 and arm64), with Compose examples, including one behind a reverse proxy with Caddy.
+- Phone layout:
+  - bottom navigation bar with a "More" menu;
+  - tables shown as cards;
+  - charts, dialogs and settings fitted to small screens;
+  - the app can be installed to the home screen.
+- README: step-by-step guide for Docker, Proxmox, HTTPS, phones, backups and troubleshooting.
+
 ## [2026.12.1-beta.6] - 2026-12-02
 
 - Markets: stocks, commodities and sectors. A ticker tape, search by ticker or ISIN, trending US stocks or your own list, filters by analyst consensus (Strong Buy, Buy, Hold, Sell) or "in the news", sorting by consensus, change, market cap or name, list or grid view, price target and number of analysts. Commodities by group (energy, metals, agriculture, livestock); 18 sectors with a short description and how many stocks are rated Buy or better.

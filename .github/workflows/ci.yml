@@ -40,3 +40,40 @@ jobs:
           name: marea-windows-setup
           path: src-tauri/target/release/bundle/nsis/*.exe
           if-no-files-found: error
+
+  server:
+    name: Server e immagine Docker
+    runs-on: ubuntu-latest
+    needs: check
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build:server
+      - name: Avvio di prova con certificato autofirmato
+        shell: bash
+        run: |
+          mkdir -p /tmp/mdata
+          MAREA_DATA=/tmp/mdata node server-dist/server.mjs > server.log 2>&1 &
+          for i in $(seq 1 20); do curl -fsk https://localhost:8443/api/health && break; sleep 1; done
+          curl -fsk https://localhost:8443/api/status | grep -q '"setup":true'
+          test -f /tmp/mdata/setup.txt
+          curl -sk -o /dev/null -w '%{http_code}' -H 'Host: marea.lan' https://127.0.0.1:8443/ | grep -q 200
+          MAREA_DATA=/tmp/mdata node server-dist/server.mjs health
+          cat server.log
+          pkill -f server-dist/server.mjs || true
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          load: true
+          tags: marea:ci
+      - name: Avvio di prova del contenitore
+        shell: bash
+        run: |
+          docker run -d --name m -p 8443:8443 marea:ci
+          for i in $(seq 1 30); do curl -fsk https://localhost:8443/api/health && break; sleep 1; done
+          docker exec m cat /data/setup.txt | grep -q 'Codice:'
+          docker logs m

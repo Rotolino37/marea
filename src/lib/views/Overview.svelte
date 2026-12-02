@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { mtable } from '../ui/mtable';
   import { t, tk } from '../i18n/index.svelte';
   import { app } from '../stores/app.svelte';
   import { dateIt, money, num, pct, qty, timeIt, tone } from '../core/format';
@@ -151,7 +152,7 @@
               {#if !r.positions.length}
                 <div class="card-b muted">{t("Nessuna posizione aperta.")}</div>
               {:else}
-                <div class="tbl-wrap"><table class="tbl">
+                <div class="tbl-wrap"><table class="tbl" use:mtable>
                   <thead><tr><th>{t("Strumento")}</th><th class="n">{t("Quantità")}</th><th class="n">{t("Prezzo medio")}</th><th class="n">{t("Prezzo")}</th><th class="n">{t("Oggi")}</th><th class="n">{t("Valore")}</th><th class="n">{t("Guadagno")}</th><th class="n">{t("Peso")}</th><th><span class="sr">{t("Ultimi 60 giorni")}</span></th></tr></thead>
                   <tbody>
                     {#each r.positions as p (p.key)}
@@ -234,4 +235,6 @@
   .ico { width: 54px; height: 54px; border-radius: 14px; background: var(--accent-soft); color: var(--accent-2); display: grid; place-items: center; margin-bottom: 4px; }
   @media (max-width: 1100px) { .legend { grid-template-columns: 1fr 1fr; } .legend > div:nth-child(3) { border-left: 0; } .legend > div:nth-child(n + 3) { border-top: 1px solid var(--line); } .grid2 { grid-template-columns: 1fr; } }
   .warnt { color: var(--warn) !important; }
+  .legend > div { min-width: 0; }
+  @media screen and (max-width: 420px) { .legend > div { padding: 12px 12px; column-gap: 7px; } .legend b { font-size: 15px; } .big { font-size: 34px; } .hero { padding: 16px 14px 6px; } .legend { margin: 6px -14px 0; } }
 </style>

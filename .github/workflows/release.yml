@@ -5,6 +5,8 @@ name: Release
 # aggiungi la sezione in CHANGELOG.md e porta il commit su main. Se per quella versione non esiste
 # ancora un tag vX.Y.Z, il workflow crea la release e compila Windows, macOS e Linux.
 # Il repository è pubblico: le copie installate trovano qui gli aggiornamenti.
+# Versione server: pacchetto marea-server-<versione>.tar.gz nella release (LXC/VM) e immagine
+# ghcr.io/rotolino37/marea con i tag <versione>, beta (prerelease) oppure latest (stabili).
 on:
   push:
     branches: [main]
@@ -103,3 +105,58 @@ jobs:
         with:
           releaseId: ${{ needs.create.outputs.id }}
           args: ${{ matrix.args }}
+
+  server:
+    needs: [decide, create]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build:server
+      - name: Pacchetto per LXC e macchine virtuali
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="${{ needs.decide.outputs.tag }}"; v="${tag#v}"
+          name="marea-server-$v"
+          mkdir -p pkg && cp -r server-dist "pkg/$name"
+          tar -C pkg -czf "$name.tar.gz" "$name"
+          sha256sum "$name.tar.gz" > "$name.tar.gz.sha256"
+          gh release upload "$tag" "$name.tar.gz" "$name.tar.gz.sha256" --clobber
+
+  docker:
+    needs: [decide, create]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: tags
+        shell: bash
+        run: |
+          tag="${{ needs.decide.outputs.tag }}"; v="${tag#v}"
+          img="ghcr.io/$(echo "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')"
+          t="$img:$v"
+          if [ "${{ needs.decide.outputs.prerelease }}" = "true" ]; then t="$t,$img:beta"; else t="$t,$img:latest,$img:beta"; fi
+          echo "tags=$t" >> "$GITHUB_OUTPUT"
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.tags.outputs.tags }}
+          build-args: VERSION=${{ steps.tags.outputs.version }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

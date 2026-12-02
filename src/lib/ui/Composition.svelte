@@ -179,5 +179,5 @@
     .glance { grid-template-columns: 1fr; border-top: 0; border-left: 1px solid var(--line); }
     .blk + .blk { border-left: 0; border-top: 1px solid var(--line); }
   }
-  @container (max-width: 620px) { .body { grid-template-columns: 1fr; } .glance { grid-template-columns: 1fr; } .blk + .blk { border-left: 0; border-top: 1px solid var(--line); } }
+  @container (max-width: 620px) { .body { grid-template-columns: minmax(0, 1fr); } .viz { max-width: 260px; justify-self: center; width: 100%; } .glance { grid-template-columns: minmax(0, 1fr); } .blk + .blk { border-left: 0; border-top: 1px solid var(--line); } }
 </style>

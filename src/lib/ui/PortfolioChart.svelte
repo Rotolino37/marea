@@ -13,7 +13,7 @@
   const ML = 8, MR = 58, MT = 16, MB = 28;
 
   const g = $derived.by(() => {
-    const W = Math.max(320, width), H = height, iw = W - ML - MR, ih = H - MT - MB;
+    const W = Math.max(240, width), H = height, iw = W - ML - MR, ih = H - MT - MB;
     const pts = points;
     if (pts.length < 2) return null;
     const t0 = pts[0].t, t1 = pts[pts.length - 1].t;

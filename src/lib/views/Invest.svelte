@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { mtable } from '../ui/mtable';
   import { app } from '../stores/app.svelte';
   import { t, tk } from '../i18n/index.svelte';
   import Dialog from '../ui/Dialog.svelte';
@@ -153,7 +154,7 @@
         <div class="seg"><button aria-pressed={mode === 'rebalance'} onclick={() => (mode = 'rebalance')}>{t('Ribilancia')}</button><button aria-pressed={mode === 'split'} onclick={() => (mode = 'split')}>{t('Solo l’importo')}</button></div></div>
     </div>
     <p class="hint">{mode === 'rebalance' ? t('Ribilancia: compra di più ciò che è sotto la sua percentuale, così dopo l’acquisto il portafoglio si avvicina all’obiettivo. Non vende nulla.') : t('Solo l’importo: divide la somma secondo le percentuali, senza guardare il portafoglio.')}</p>
-    <div class="tbl-wrap"><table class="tbl">
+    <div class="tbl-wrap"><table class="tbl" use:mtable>
       <thead><tr><th>{t('Strumento')}</th><th class="n">{t('Prezzo')}</th><th class="n">{t('Peso attuale')}</th><th class="n">{t('Obiettivo')}</th></tr></thead>
       <tbody>
         {#each sel as x (x.key)}
@@ -173,7 +174,7 @@
       <div class="seg"><button aria-pressed={whole} onclick={() => (whole = true)}>{t('Quote intere')}</button><button aria-pressed={!whole} onclick={() => (whole = false)}>{t('Quote frazionate')}</button></div>
       <span class="hint">{whole ? t('Per le banche che non permettono frazioni di quota, come Fineco.') : t('Per broker e piani di accumulo che comprano frazioni di quota.')}</span>
     </div>
-    <div class="tbl-wrap"><table class="tbl">
+    <div class="tbl-wrap"><table class="tbl" use:mtable>
       <thead><tr><th>{t('Strumento')}</th><th class="n">{t('Prezzo')}</th><th class="n">{t('Quote da comprare')}</th><th class="n">{t('Spesa')}</th><th class="n">{t('Peso dopo')}</th><th class="n">{t('Obiettivo')}</th></tr></thead>
       <tbody>
         {#each plan.buys as b (b.key)}

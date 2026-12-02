@@ -14,6 +14,7 @@
   <a href="https://github.com/Rotolino37/marea/releases">Download</a> ·
   <a href="#features">Features</a> ·
   <a href="#supported-banks-and-brokers">Supported banks</a> ·
+  <a href="#self-hosting-docker-and-proxmox-lxc">Self-hosting</a> ·
   <a href="#development">Development</a>
 </p>
 
@@ -135,6 +136,149 @@ Excel 97-2003 binary files (.xls) are not read directly: open them in Excel or L
 
 Windows 10 and 11 (x64). macOS (Apple silicon, `.dmg`) and Linux (`.AppImage`, `.deb`) builds are published with each release; they are unsigned, so on macOS open the app with right click → Open the first time. Windows Hello and OIDC sign-in are Windows-only for now.
 
+## Self-hosting: Docker and Proxmox LXC
+
+Marea also runs as a small server on your NAS, homelab or VPS. You open it in a browser or add it to your phone's home screen. Each person gets their own portfolio, encrypted in the browser with their own password.
+
+### How the server keeps your data private
+
+- **One admin account, created first.** Before setup the server refuses every request except the setup screen. The admin needs a one-time setup code that the server writes to `setup.txt` in its data folder, so you have to read that file on the server itself.
+- **Two-factor sign-in for every account.** Every account must register an authenticator app (TOTP: Aegis, 2FAS, Google or Microsoft Authenticator, Bitwarden, 1Password) before it can do anything. Each sign-in needs the password and a 6-digit code, and a code can't be used twice.
+- **Encrypted in the browser.** The password never leaves the browser. From it the browser derives, with PBKDF2-SHA256 (600,000 rounds) and then HKDF, two separate keys:
+  - a sign-in key, of which the server keeps only a scrypt hash;
+  - a key that unlocks the portfolio's data key (AES-256-GCM).
+
+  The server only ever stores encrypted portfolios. Neither the admin nor anyone who copies the disk can read them.
+- **Encrypted on disk as well.** The user list, TOTP secrets, settings, audit log and the already-encrypted portfolios are encrypted again with the server's master key (AES-256-GCM, `master.key` or a Docker secret). Nothing in the data folder is readable as plain text.
+- **The admin manages accounts and can't read portfolios.** The admin can invite, disable, unlock, sign out and delete users, and reset a user's authenticator app. The admin has no portfolio of its own, and the admin password can't open anyone's data. For your own portfolio, invite yourself as a normal user, so the account you use every day on your phone has no admin powers. Deleting a user and resetting their authenticator app also require the admin's own 6-digit code.
+- **Lost passwords.** Each user gets a recovery code when the account is created. The recovery code plus the authenticator app resets the password. If both the password and the recovery code are lost, the data can't be recovered, and that is by design.
+- **Web hardening.**
+  - HTTPS is required: plain HTTP from the network gets an error page.
+  - Session cookies are `HttpOnly`, `Secure` and `SameSite=Strict`. A session locks after inactivity (30 minutes by default) and ends after 12 hours.
+  - Requests that change data need a custom header and a matching origin.
+  - The pages use a strict Content Security Policy, and no outside scripts, fonts or trackers are loaded.
+  - Failed sign-ins are rate-limited by IP, and an account is locked after 5 failed attempts.
+  - The server fetches prices only from Yahoo Finance and Borsa Italiana. It fetches news only from the listed publications, never from addresses on your local network.
+- **Backups.** A daily encrypted copy of the whole data folder goes to `backups/`, and the last 14 are kept.
+
+### Docker
+
+You need Docker with Compose, on amd64 or arm64 (for example a Raspberry Pi 4 or 5, or a Synology with Container Manager).
+
+```bash
+mkdir marea && cd marea
+curl -fsSLO https://raw.githubusercontent.com/Rotolino37/marea/main/deploy/docker/compose.yaml
+docker compose up -d
+docker compose exec marea cat /data/setup.txt
+```
+
+Open `https://<server-ip>:8443`. The certificate is self-signed, so the browser asks for confirmation the first time. The server log shows the certificate's SHA-256 fingerprint (`docker compose logs marea`), and you can compare it with the one in the browser's certificate details.
+
+Then follow the steps in the browser:
+
+1. **Setup code.** Paste the code from `setup.txt` and choose the admin username.
+2. **Password.** Choose the admin password (at least 12 characters).
+3. **Authenticator app.** Scan the QR code with your authenticator app and type the 6-digit code. The admin account is created and `setup.txt` is deleted.
+4. **Invite your user.** In **Users → Invite a user**, enter your username and create the link. Open it on your phone (scan the QR code) or in another browser. Choose your password, register the authenticator app and save the recovery code.
+5. **Start using Marea.** Import your statements, from the phone or from a computer.
+
+Image tags: `ghcr.io/rotolino37/marea:latest` is the latest stable release, `:beta` also gets betas, and `:2026.12.1-beta.7` pins an exact version.
+
+```bash
+docker compose pull && docker compose up -d                                     # update
+docker compose stop && docker compose run --rm marea reset-admin && docker compose start   # new admin, users kept
+```
+
+Plain `docker run` works as well:
+
+```bash
+docker run -d --name marea --restart unless-stopped -p 8443:8443 -v marea-data:/data \
+  --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges ghcr.io/rotolino37/marea:latest
+```
+
+If you mount a host folder instead of a named volume, make it owned by UID 1000: `sudo chown -R 1000:1000 ./data`.
+
+### Proxmox VE (LXC container)
+
+Run this in the Proxmox node's shell:
+
+```bash
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/Rotolino37/marea/main/deploy/proxmox/marea-lxc.sh)"
+```
+
+The script asks for the container ID, storage, bridge and IP address; press Enter to accept each default. It then:
+
+1. creates an unprivileged Debian 12 container (1 core, 512 MB, 4 GB, starts at boot);
+2. installs the official Node.js binary after checking its checksum;
+3. downloads `marea-server-<version>.tar.gz` from the release and checks its SHA-256;
+4. installs Marea as the systemd service `marea`, which runs as a dedicated user with systemd sandboxing.
+
+It prints the address and the setup code when it finishes. After that, follow the same steps as for Docker.
+
+| | Command (on the Proxmox node) |
+|---|---|
+| Setup code | `pct exec <ID> -- cat /var/lib/marea/setup.txt` |
+| Update | `pct exec <ID> -- marea-update` (betas: `pct exec <ID> -- env MAREA_CHANNEL=beta marea-update`) |
+| Log | `pct exec <ID> -- journalctl -u marea -f` |
+| New admin (users kept) | `pct exec <ID> -- marea-reset-admin` |
+| Settings | `/etc/marea/marea.env` in the container, then `systemctl restart marea` |
+
+Answers can also be preset, for example `CTID=150 STORAGE=local-zfs IP=192.168.1.50/24 GW=192.168.1.1 MAREA_YES=1 bash marea-lxc.sh`. The same `deploy/lxc/install.sh` works in any Debian or Ubuntu VM or container.
+
+### HTTPS, phones and reverse proxies
+
+Pick one of these:
+
+- **Self-signed certificate (default).** It works straight away in desktop browsers. Add extra names or IPs to the certificate with `MAREA_TLS_SAN=marea.home.lan,192.168.1.50`, then delete `/data/tls` and restart.
+- **Reverse proxy with a real certificate (recommended for phones).** This means Caddy, Traefik, Nginx Proxy Manager or a Cloudflare Tunnel. Set:
+  - `MAREA_TLS=off`, `MAREA_PORT=8080`, `MAREA_TRUST_PROXY=1`, `MAREA_HSTS=1`;
+  - `MAREA_PUBLIC_URL=https://marea.example.com`.
+
+  Keep port 8080 reachable only by the proxy. `deploy/docker/compose.proxy.yaml` has a complete example with Caddy.
+- **Your own certificate.** Set `MAREA_TLS=files`, `MAREA_TLS_CERT` and `MAREA_TLS_KEY`. The server reloads the certificate when the file changes.
+
+**On your phone.** Open the address, sign in, then add Marea to the home screen. It runs full screen like an app.
+- On iPhone: Safari → Share → *Add to Home Screen*.
+- On Android: Chrome → ⋮ → *Install app* or *Add to Home screen*.
+
+iOS only installs pages with a trusted certificate as an app. With a self-signed certificate Marea still works in Safari, but the home-screen icon only opens it as a regular page. Use a reverse proxy with a real certificate, or install your own CA on the phone.
+
+Don't expose Marea to the internet without HTTPS. If you need access from outside, a VPN (WireGuard, Tailscale) is the simplest safe option.
+
+### Configuration
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `MAREA_DATA` | `/data` (Docker), `/var/lib/marea` (LXC) | Data folder: `state.enc`, `vaults/`, `backups/`, `tls/`, `master.key`, `setup.txt` |
+| `MAREA_PORT` | `8443` (`8080` with TLS off) | Listening port |
+| `MAREA_HOST` | `0.0.0.0` | Listening address |
+| `MAREA_TLS` | `auto` | `auto` = self-signed, `files` = your certificate, `off` = behind a reverse proxy |
+| `MAREA_TLS_CERT`, `MAREA_TLS_KEY` | | Certificate and key (PEM) for `files` |
+| `MAREA_TLS_SAN` | | Extra names or IPs for the self-signed certificate |
+| `MAREA_TRUST_PROXY` | `0` | Trust `X-Forwarded-*` headers (only behind your own proxy) |
+| `MAREA_HSTS` | `0` | Send `Strict-Transport-Security` (only with a trusted certificate) |
+| `MAREA_PUBLIC_URL` | | Public address, used in invite links |
+| `MAREA_MASTER_KEY_FILE` | `<data>/master.key` | Master key file, for example a Docker secret (32 bytes, base64 or hex) |
+| `MAREA_MAX_VAULT_MB` | `64` | Size limit of one portfolio |
+
+The admin console's **Settings** tab sets the inactivity lock, the session length, how many daily copies to keep and whether users may add their own news feeds.
+
+### Backup and restore
+
+- **What to back up.** Copy the whole data folder: the volume `marea-data`, or `/var/lib/marea` in the container (`vzdump <ID>` works too). Everything in it stays encrypted.
+- **Keep `master.key` safe.** Without it the server can't read its own files. For the strongest setup, give the key as a Docker secret (`MAREA_MASTER_KEY_FILE=/run/secrets/marea_master_key`) and keep a copy offline, away from the data backups.
+- **Restore.** Stop Marea, put the data folder back (or a folder from `backups/` plus `master.key`), and start Marea again.
+- **Copy for one user.** In Marea, **Settings → Account → Copy of your data** downloads the unencrypted database. The desktop app can open that file.
+- **Moving from the desktop app.** In the desktop app use **Settings → Data → Save a copy** (available while desktop encryption is off), then in the server version use **Settings → Account → Upload**.
+
+### Troubleshooting
+
+- **The setup page says the code is wrong.** Copy it again from `setup.txt`. Each start keeps the same code until setup is finished, and too many wrong attempts block the IP for 15 minutes.
+- **The 6-digit code is always refused.** Check that the phone and the server have the correct time. Codes are accepted 30 seconds early or late, never more.
+- **"Marea must be opened with https://"**: you opened `http://` from another device. Use `https://` or set up the reverse proxy.
+- **Lost the admin's authenticator app.** Use `reset-admin` (see above). It deletes only the admin account and writes a new `setup.txt`; users and portfolios stay.
+- **A user lost their phone.** In the admin console, choose **Reset 2FA** for that user. Their old code stops working at once, and you get a link for registering a new app. The user still needs their password to use it.
+
 ## Your data
 
 - Everything lives in one SQLite file: `%APPDATA%\io.github.rotolino37.marea\marea.db` on Windows. Settings → Data opens the folder, saves a copy anywhere you like and sets up automatic backups.
@@ -154,6 +298,8 @@ npm run tauri dev    # desktop app with live prices
 npm test             # import, calculation, market-hours and translation tests
 npm run check        # type checking
 npx tauri build      # installer in src-tauri/target/release/bundle
+npm run build:server # server version in server-dist (web interface + Node server, no dependencies)
+MAREA_DATA=./data MAREA_TLS=off npm run server   # local server on http://localhost:8080
 ```
 
 ```
@@ -163,6 +309,8 @@ src/lib/market    price providers (Borsa Italiana, Yahoo Finance) and simulated 
 src/lib/views     screens
 src/lib/i18n      dictionaries (Italian phrases are the keys)
 src-tauri         window, plugins, backup, update, vault (DPAPI, Windows Hello, OIDC) and MCP commands
+server            self-hosted server: accounts, TOTP, encrypted storage, price proxy (Node, no dependencies)
+deploy            Docker Compose files, Proxmox LXC script, LXC/VM installer
 ```
 
 Translations: write user-facing text in Italian inside `t('…')` or `tk('…')` and add the phrase to `src/lib/i18n/{en,fr,de,es}.json`. `npm test` fails if any phrase is missing or a placeholder differs.

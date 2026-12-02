@@ -1,0 +1,133 @@
+// Richieste verso l'esterno per conto del browser (che non può farle per i limiti CORS).
+// Solo destinazioni note, solo https, mai verso indirizzi della rete locale.
+import { request } from 'node:https';
+import { lookup as dnsLookup } from 'node:dns';
+import { isIP } from 'node:net';
+
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
+
+/** Fonti dei prezzi e controllo aggiornamenti: le stesse permesse all'app desktop. */
+const PROXY_ALLOW: [string, RegExp][] = [
+  ['query1.finance.yahoo.com', /^\//],
+  ['query2.finance.yahoo.com', /^\//],
+  ['www.borsaitaliana.it', /^\//],
+  ['api.github.com', /^\/repos\/Rotolino37\/marea\//],
+];
+
+/** Testate predefinite della sezione Notizie. Altri feed solo se l'amministratore li consente. */
+export const FEED_HOSTS = new Set([
+  'news.google.com', 'feeds.bloomberg.com', 'www.ft.com', 'feeds.content.dowjones.io', 'www.cnbc.com', 'www.economist.com',
+  'finance.yahoo.com', 'www.ilsole24ore.com', 'www.handelsblatt.com', 'syndication.lesechos.fr', 'e00-expansion.uecdn.es',
+]);
+
+export function proxyAllowed(raw: string): URL | null {
+  let u: URL;
+  try { u = new URL(raw); } catch { return null; }
+  if (u.protocol !== 'https:' || u.username || u.password || (u.port && u.port !== '443')) return null;
+  return PROXY_ALLOW.some(([h, p]) => u.hostname === h && p.test(u.pathname)) ? u : null;
+}
+
+// ---------- blocco degli indirizzi privati (SSRF) ----------
+export function privateAddress(ip: string): boolean {
+  if (isIP(ip) === 4) {
+    const [a, b] = ip.split('.').map(Number);
+    return a === 0 || a === 10 || a === 127 || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31)
+      || (a === 192 && b === 168) || (a === 192 && b === 0) || (a === 198 && (b === 18 || b === 19)) || a >= 224;
+  }
+  const x = ip.toLowerCase();
+  if (x.startsWith('::ffff:')) return privateAddress(x.slice(7));
+  return x === '::' || x === '::1' || x.startsWith('fc') || x.startsWith('fd') || x.startsWith('fe8') || x.startsWith('fe9') || x.startsWith('fea') || x.startsWith('feb') || x.startsWith('ff') || x.startsWith('64:ff9b');
+}
+
+/** La verifica avviene al momento della connessione: niente DNS rebinding. */
+const safeLookup: typeof dnsLookup = ((host: string, opts: any, cb: any) => {
+  dnsLookup(host, { ...opts, all: true }, (err, addrs: any) => {
+    if (err) return cb(err);
+    const list = (addrs as { address: string; family: number }[]).filter((a) => !privateAddress(a.address));
+    if (!list.length) return cb(Object.assign(new Error('destinazione nella rete locale: non consentita'), { code: 'EPRIVATE' }));
+    if (opts?.all) cb(null, list); else cb(null, list[0].address, list[0].family);
+  });
+}) as never;
+
+export interface Got { status: number; type: string; body: Buffer; cookies: string[]; location?: string }
+
+export function get(url: URL, { headers = {}, timeoutMs = 12_000, maxBytes = 5_000_000 }: { headers?: Record<string, string>; timeoutMs?: number; maxBytes?: number } = {}): Promise<Got> {
+  return new Promise((ok, ko) => {
+    if (isIP(url.hostname)) return ko(new Error('indirizzi IP non consentiti'));
+    const req = request(url, { method: 'GET', lookup: safeLookup, headers: { 'User-Agent': UA, 'Accept-Language': 'it-IT,it;q=0.9,en;q=0.8', ...headers }, timeout: timeoutMs }, (res) => {
+      const chunks: Buffer[] = []; let n = 0;
+      res.on('data', (c: Buffer) => { n += c.length; if (n > maxBytes) { req.destroy(new Error('risposta troppo grande')); return; } chunks.push(c); });
+      res.on('end', () => ok({ status: res.statusCode || 0, type: String(res.headers['content-type'] || ''), body: Buffer.concat(chunks), cookies: (res.headers['set-cookie'] || []).map((c) => c.split(';')[0]), location: res.headers.location }));
+      res.on('error', ko);
+    });
+    req.on('timeout', () => req.destroy(new Error('tempo scaduto')));
+    req.on('error', ko);
+    req.end();
+  });
+}
+
+/** Segue fino a 3 reindirizzamenti, ciascuno controllato con lo stesso criterio. */
+export async function getFollow(url: URL, allow: (u: URL) => boolean, opts: Parameters<typeof get>[1] = {}): Promise<Got> {
+  let cur = url;
+  for (let i = 0; i < 4; i++) {
+    const r = await get(cur, opts);
+    if (r.status >= 300 && r.status < 400 && r.location) {
+      const next = new URL(r.location, cur);
+      if (next.protocol !== 'https:' || !allow(next)) throw new Error('reindirizzamento non consentito');
+      cur = next; continue;
+    }
+    return r;
+  }
+  throw new Error('troppi reindirizzamenti');
+}
+
+// ---------- consenso degli analisti (Yahoo, con cookie e crumb) ----------
+let ySession: { cookies: string[]; crumb: string; at: number } | null = null;
+
+async function crumb() {
+  if (ySession && Date.now() - ySession.at < 6 * 3600_000) return ySession;
+  const a = await get(new URL('https://fc.yahoo.com/'), { timeoutMs: 10_000 }).catch(() => null);
+  const cookies = a?.cookies || [];
+  const r = await get(new URL('https://query2.finance.yahoo.com/v1/test/getcrumb'), { headers: { Cookie: cookies.join('; ') } });
+  const c = r.body.toString('utf8').trim();
+  if (r.status !== 200 || !c || c.length > 40 || /[<{]/.test(c)) throw new Error('crumb non disponibile');
+  ySession = { cookies, crumb: c, at: Date.now() };
+  return ySession;
+}
+
+export async function yahooSummary(symbols: string[]) {
+  const out: Record<string, unknown>[] = [];
+  for (const [i, sym] of symbols.slice(0, 40).entries()) {
+    if (!/^[A-Za-z0-9.=^-]{1,20}$/.test(sym)) { out.push({ symbol: sym, error: 'simbolo non valido' }); continue; }
+    try {
+      const s = await crumb();
+      const u = new URL(`https://query2.finance.yahoo.com/v10/finance/quoteSummary/${encodeURIComponent(sym)}?modules=financialData,price,summaryProfile&crumb=${encodeURIComponent(s.crumb)}`);
+      const r = await get(u, { headers: { Cookie: s.cookies.join('; ') } });
+      if (r.status === 401 || r.status === 403) { ySession = null; out.push({ symbol: sym, error: 'sessione scaduta' }); continue; }
+      const j = JSON.parse(r.body.toString('utf8'));
+      const q = j?.quoteSummary?.result?.[0] || {}, f = q.financialData || {}, p = q.price || {};
+      out.push({
+        symbol: sym, name: p.longName || p.shortName || null, currency: p.currency ?? null, marketCap: p.marketCap?.raw ?? null,
+        key: f.recommendationKey ?? null, mean: f.recommendationMean?.raw ?? null, analysts: f.numberOfAnalystOpinions?.raw ?? null,
+        target: f.targetMeanPrice?.raw ?? null, sector: q.summaryProfile?.sector ?? null, industry: q.summaryProfile?.industry ?? null,
+      });
+    } catch (e) { out.push({ symbol: sym, error: (e as Error).message }); }
+    if (i % 5 === 4) await new Promise((r) => setTimeout(r, 150));
+  }
+  return out;
+}
+
+export async function fetchFeeds(urls: string[], allowCustom: boolean) {
+  return Promise.all(urls.slice(0, 40).map(async (raw) => {
+    let u: URL;
+    try { u = new URL(raw); } catch { return { url: raw, error: 'indirizzo non valido' }; }
+    if (u.protocol !== 'https:') return { url: raw, error: 'solo https' };
+    const ok = (x: URL) => allowCustom || FEED_HOSTS.has(x.hostname);
+    if (!ok(u)) return { url: raw, error: 'fonte non consentita dall\'amministratore' };
+    try {
+      const r = await getFollow(u, ok, { headers: { Accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.5' }, maxBytes: 2_000_000 });
+      if (r.status < 200 || r.status >= 300) return { url: raw, error: `HTTP ${r.status}` };
+      return { url: raw, body: r.body.toString('utf8') };
+    } catch (e) { return { url: raw, error: (e as Error).message }; }
+  }));
+}

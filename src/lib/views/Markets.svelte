@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { mtable } from '../ui/mtable';
   import { app } from '../stores/app.svelte';
   import { markets, type Rating as RatingKey } from '../stores/markets.svelte';
   import { t, tk } from '../i18n/index.svelte';
@@ -138,7 +139,7 @@
   {#if !stockRows.length}
     <section class="card empty-c"><p class="muted">{list === 'mine' && !sector ? t('La tua lista è vuota: aggiungi titoli con la stella.') : t('Nessun titolo con questo filtro.')}</p></section>
   {:else if layout === 'rows'}
-    <section class="card"><div class="tbl-wrap"><table class="tbl mk">
+    <section class="card"><div class="tbl-wrap"><table class="tbl mk" use:mtable>
       <thead><tr><th></th><th>{t('Titolo')}</th><th>{t('Consenso analisti')}</th><th>{t('Ultimo mese')}</th><th class="n">{t('Prezzo')}</th><th class="n">{t('Prezzo obiettivo')}</th><th class="n">{t('Capitalizzazione')}</th></tr></thead>
       <tbody>
         {#each stockRows as r (r.s)}
@@ -188,7 +189,7 @@
   {#if !commRows.length}
     <section class="card empty-c"><p class="muted">{t('La tua lista è vuota: aggiungi materie prime con la stella.')}</p></section>
   {:else}
-    <section class="card"><div class="tbl-wrap"><table class="tbl mk">
+    <section class="card"><div class="tbl-wrap"><table class="tbl mk" use:mtable>
       <thead><tr><th></th><th>{t('Materia prima')}</th><th>{t('Gruppo')}</th><th>{t('Ultimo mese')}</th><th class="n">{t('Prezzo')}</th><th class="n">{t('Oggi')}</th></tr></thead>
       <tbody>
         {#each commRows as c (c.symbol)}

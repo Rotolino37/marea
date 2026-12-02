@@ -2,6 +2,8 @@
 import { computePortfolio, fxSymbol, type MarketData, type PortfolioResult, type Series, valueAt } from '../core/engine';
 import type { Account, AliasLink, ImportRecord, Instrument, Quote, Tx } from '../core/types';
 import { isTauri, openDb, useDb, type Db } from '../data/db';
+import { isServer } from '../platform';
+import type { Opened } from './access.svelte';
 import type { VaultHeader } from '../data/vault';
 import { linkAlias, loadAll, loadSplits, setSetting, type Profile } from '../data/repo';
 import type { Suggestion } from '../market/recognize';
@@ -34,7 +36,11 @@ class AppState {
   ready = $state(false);
   locked = $state(false);
   vault = $state<VaultHeader | null>(null);
-  get protected(): boolean { return !!this.vault; }
+  /** versione server: schermate di accesso, ruolo e utente della sessione */
+  gate = $state(false);
+  role = $state<'admin' | 'user' | null>(null);
+  serverUser = $state('');
+  get protected(): boolean { return !!this.vault || isServer(); }
   fatal = $state<string | null>(null);
   accounts = $state<Account[]>([]);
   tx = $state<Tx[]>([]);
@@ -59,7 +65,7 @@ class AppState {
   settingsOpen = $state(false);
   update = $state<UpdateInfo | null>(null);
   updateOpen = $state(false);
-  version = $state('2026.12.1-beta.6');
+  version = $state('2026.12.1-beta.7');
   clock = $state(Date.now());
 
   get displayCurrency(): 'EUR' | 'USD' { return this.settings.display_currency === 'USD' ? 'USD' : 'EUR'; }
@@ -106,6 +112,7 @@ class AppState {
 
   async init() {
     try {
+      if (isServer()) { this.gate = true; return; }
       if (isTauri()) {
         const v = await import('../data/vault');
         if (await v.vaultExists()) { this.vault = await v.readHeader(); this.locked = true; return; }
@@ -125,10 +132,37 @@ class AppState {
     try { await this.start(); } catch (e) { this.fatal = (e as Error).message || String(e); }
   }
 
+  /** Versione server: accesso riuscito. L'amministratore va alla console, l'utente apre il suo portafoglio. */
+  async enterServer(o: Opened) {
+    this.serverUser = o.username;
+    this.role = o.role;
+    if (o.role === 'admin') { this.gate = false; return; }
+    const { openServerDb } = await import('../data/server-vault');
+    const { access } = await import('./access.svelte');
+    let warned = 0;
+    const db = await openServerDb(o.dek!, o.header!, o.version ?? 0, (p) => {
+      if (p === 'auth') access.reauth = true;
+      else if (p === 'conflict') access.conflict++;
+      else if (Date.now() - warned > 60_000) { warned = Date.now(); this.toast(t('Salvataggio sul server non riuscito: riprovo alla prossima modifica.'), 'bad'); }
+    });
+    useDb(db);
+    this.gate = false;
+    try { await this.start(); } catch (e) { this.fatal = (e as Error).message || String(e); }
+  }
+
   /** Salva e richiude l'archivio: torna la schermata di sblocco. */
   async lock() {
     if (!this.protected) return;
     await this.db?.persist?.();
+    location.reload();
+  }
+
+  /** Versione server: salva, chiude la sessione e torna all'accesso. */
+  async logout() {
+    try { await this.db?.persist?.(); } catch { /* */ }
+    const { access } = await import('./access.svelte');
+    await access.logout();
+    location.hash = '#/';
     location.reload();
   }
 
@@ -161,8 +195,9 @@ class AppState {
     let last = Date.now();
     const bump = () => { last = Date.now(); };
     for (const ev of ['pointermove', 'keydown', 'wheel', 'pointerdown']) window.addEventListener(ev, bump, { passive: true });
-    setInterval(() => {
-      const min = +this.settings.lock_after || 0;
+    setInterval(async () => {
+      let min = +this.settings.lock_after || 0;
+      if (isServer() && !min) { const { access } = await import('./access.svelte'); min = access.status?.session?.idleMin || 30; }
       if (this.protected && min > 0 && Date.now() - last > min * 60_000) this.lock();
     }, 15_000);
   }
@@ -326,6 +361,7 @@ class AppState {
 
   /** Controlla su GitHub se esiste una versione più recente. manual=true: avvisa anche se sei aggiornato. */
   async checkUpdate(manual = false): Promise<'newer' | 'latest' | 'error'> {
+    if (isServer()) { if (manual) this.toast(t('Sul server gli aggiornamenti li installa l’amministratore (Docker o Proxmox).')); return 'error'; }
     if (!isTauri()) { if (manual) this.toast(t('Il controllo degli aggiornamenti funziona nell’app desktop.')); return 'error'; }
     try {
       const { getJson } = await import('../market/http');

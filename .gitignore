@@ -12,3 +12,5 @@ Thumbs.db
 .vscode/
 .idea/
 src-tauri/gen/
+server-dist/
+__pycache__/

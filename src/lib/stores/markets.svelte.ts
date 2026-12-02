@@ -1,5 +1,18 @@
 // Dati della sezione Mercati, Watchlist e Notizie: quotazioni a lotti, consenso degli analisti (cache di 24 ore), notizie RSS.
-import { isTauri } from '../data/db';
+import { api, isLive, isServer } from '../platform';
+
+type FeedRes = { url: string; body?: string; error?: string };
+/** Consenso e notizie: dal backend Rust nell'app desktop, dal server nella versione web. */
+async function summary(symbols: string[]): Promise<any[]> {
+  if (isServer()) return api<any[]>('/api/markets/summary', { body: { symbols } });
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<any[]>('yahoo_summary', { symbols });
+}
+async function feedBodies(urls: string[]): Promise<FeedRes[]> {
+  if (isServer()) return api<FeedRes[]>('/api/markets/feeds', { body: { urls } });
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<FeedRes[]>('fetch_feeds', { urls });
+}
 import { app } from './app.svelte';
 import { FEEDS, STOCKS, stockBySymbol } from '../market/universe';
 import { demoDaily } from '../market/demo';
@@ -68,7 +81,7 @@ class Markets {
   async loadQuotes(symbols: string[]) {
     const list = [...new Set(symbols)].filter(Boolean);
     if (!list.length) return;
-    if (!isTauri()) {
+    if (!isLive()) {
       const q = { ...this.quotes };
       for (const s of list) {
         const d = demoDaily(s).slice(-31);
@@ -107,7 +120,7 @@ class Markets {
 
   /** Titoli più cercati su Yahoo Finance (USA); se non disponibili, i maggiori movimenti fra quelli seguiti. */
   async loadTrending() {
-    if (isTauri()) {
+    if (isLive()) {
       try {
         const { getJson } = await import('../market/http');
         const d = await getJson<any>('https://query1.finance.yahoo.com/v1/finance/trending/US?count=30');
@@ -125,7 +138,7 @@ class Markets {
     this.consensus = { ...cache, ...this.consensus };
     const stale = [...new Set(symbols)].filter((s) => !s.includes('=') && !(this.consensus[s] && Date.now() - this.consensus[s].fetched < DAY && !this.consensus[s].error));
     if (!stale.length || this.consensusBusy) return;
-    if (!isTauri()) {
+    if (!isLive()) {
       const c = { ...this.consensus };
       for (const s of stale) {
         const h = hash(s), mean = 1.4 + (h % 220) / 100;
@@ -136,9 +149,8 @@ class Markets {
     }
     this.consensusBusy = true;
     try {
-      const { invoke } = await import('@tauri-apps/api/core');
       for (let i = 0; i < stale.length; i += 10) {
-        const res = await invoke<any[]>('yahoo_summary', { symbols: stale.slice(i, i + 10) });
+        const res = await summary(stale.slice(i, i + 10));
         const c = { ...this.consensus };
         for (const r of res) {
           c[r.symbol] = r.error ? { symbol: r.symbol, fetched: Date.now(), error: r.error }
@@ -162,9 +174,8 @@ class Markets {
       const feeds = [...FEEDS, ...extra.map((x, i) => ({ id: 'x' + i, name: x.name, lang: '', url: x.url }))];
       const off = new Set((app.settings.news_off || '').split(',').filter(Boolean));
       const active = feeds.filter((f) => !off.has(f.id));
-      if (!isTauri()) { this.news = demoNews(); this.newsAt = Date.now(); return; }
-      const { invoke } = await import('@tauri-apps/api/core');
-      const res = await invoke<{ url: string; body?: string; error?: string }[]>('fetch_feeds', { urls: active.map((f) => f.url) });
+      if (!isLive()) { this.news = demoNews(); this.newsAt = Date.now(); return; }
+      const res = await feedBodies(active.map((f) => f.url));
       const items: NewsItem[] = [], errors: Record<string, string> = {};
       for (const r of res) {
         const f = active.find((x) => x.url === r.url);

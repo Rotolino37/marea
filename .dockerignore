@@ -1,0 +1,11 @@
+.git
+node_modules
+dist
+server-dist
+src-tauri
+docs
+assets
+tests
+*.log
+.env
+.env.local

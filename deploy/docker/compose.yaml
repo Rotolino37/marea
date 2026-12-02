@@ -1,0 +1,28 @@
+# Marea con Docker Compose.
+#   docker compose up -d
+#   docker compose exec marea cat /data/setup.txt     ← codice per la prima configurazione
+# Poi apri https://<indirizzo-del-server>:8443
+services:
+  marea:
+    image: ghcr.io/rotolino37/marea:latest   # oppure :beta, oppure una versione precisa
+    container_name: marea
+    restart: unless-stopped
+    ports:
+      - "8443:8443"
+    volumes:
+      - marea-data:/data
+    environment:
+      TZ: Europe/Rome
+      # Indirizzo con cui la apri (serve per i link di invito). Esempio:
+      # MAREA_PUBLIC_URL: https://marea.casa.lan:8443
+      # Altri nomi o IP da mettere nel certificato autofirmato, separati da virgola:
+      # MAREA_TLS_SAN: marea.casa.lan,192.168.1.50
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  marea-data:

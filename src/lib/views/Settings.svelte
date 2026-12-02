@@ -7,6 +7,8 @@
   import { openExternal } from '../ui/external';
   import Security from './Security.svelte';
   import Alerts from './Alerts.svelte';
+  import Account from './server/Account.svelte';
+  import { isServer } from '../platform';
 
   let tax = $state('');
   let path = $state('');
@@ -117,12 +119,14 @@
           {#if app.settings.backup_last}<span class="hint">{t("Ultima copia: {d}", { d: new Date(app.settings.backup_last).toLocaleString() })}</span>{/if}
         {/if}
       </div>
+    {:else if isServer()}
+      <p class="hint">{t("I dati sono sul server di {h}, cifrati con la tua password. Il server ne conserva una copia cifrata ogni giorno; per una copia sul tuo dispositivo usa “Copia dei dati” qui sotto.", { h: location.host })}</p>
     {:else}
       <p class="hint">{t("Anteprima nel browser: i dati di esempio sono salvati in questo browser.")}</p>
       <div class="btns"><button class="btn danger" onclick={resetDemo}>{t("Ripristina i dati di esempio")}</button></div>
     {/if}
   </section>
-  <Security />
+  {#if isServer()}<Account />{:else}<Security />
   <Alerts />
   <section>
     <h3>{t("Connettore AI (MCP)")}</h3>
@@ -140,14 +144,14 @@
       <p class="hint">{t("Disponibile nell'app installata.")}</p>
     {/if}
     {/if}
-  </section>
+  </section>{/if}
   <section>
     <h3>{t("Aiuto")}</h3>
-    <label class="check"><input type="checkbox" checked={app.betaUpdates} onchange={(e) => app.saveSetting('beta_updates', e.currentTarget.checked ? '1' : '0')} />
-      <span><b>{t("Ricevi anche le versioni beta")}</b><span class="hint">{t("Le beta arrivano prima, con le novità ancora in prova. Se la togli, ti propongo solo le versioni stabili.")}</span></span></label>
+    {#if !isServer()}<label class="check"><input type="checkbox" checked={app.betaUpdates} onchange={(e) => app.saveSetting('beta_updates', e.currentTarget.checked ? '1' : '0')} />
+      <span><b>{t("Ricevi anche le versioni beta")}</b><span class="hint">{t("Le beta arrivano prima, con le novità ancora in prova. Se la togli, ti propongo solo le versioni stabili.")}</span></span></label>{/if}
     <div class="btns">
       <button class="btn" onclick={() => { app.settingsOpen = false; app.tourOpen = true; }}><Icon name="help" size={15} />{t("Rivedi il tutorial")}</button>
-      <button class="btn" onclick={() => app.checkUpdate(true)}><Icon name="refresh" size={15} />{t("Controlla aggiornamenti")}</button>
+      {#if !isServer()}<button class="btn" onclick={() => app.checkUpdate(true)}><Icon name="refresh" size={15} />{t("Controlla aggiornamenti")}</button>{/if}
       <button class="btn" onclick={() => openExternal(`https://github.com/${RELEASES_REPO}`)}><Icon name="external" size={15} />{t("Pagina del progetto")}</button>
     </div>
     <p class="hint">Marea {app.version} · {t('licenza MIT')}</p>
@@ -172,4 +176,6 @@
   .row1 { display: flex; gap: 8px; }
   .row1 input { flex: 1; }
   .row2 { display: grid; grid-template-columns: 1fr 140px auto; gap: 12px; align-items: end; }
+  section > * { min-width: 0; }
+  @media screen and (max-width: 560px) { .row { grid-template-columns: minmax(0, 1fr); } #lang { min-width: 0; width: 100%; } .row2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .row2 > .btn { grid-column: 1 / -1; } }
 </style>

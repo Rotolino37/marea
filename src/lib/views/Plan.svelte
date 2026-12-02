@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { mtable } from '../ui/mtable';
   import { app } from '../stores/app.svelte';
   import { t, tk } from '../i18n/index.svelte';
   import { simulateFire, simulatePac, requiredMonthly, xirr, type FireInput } from '../core/plan';
@@ -252,7 +253,7 @@
           {/each}
         </div>
         <div class="lg pad"><span><i class="c-cost"></i>{t('Versato')}</span><span><i class="c-gain"></i>{t('Guadagno')}</span></div>
-        <div class="tbl-wrap"><table class="tbl">
+        <div class="tbl-wrap"><table class="tbl" use:mtable>
           <thead><tr><th>{t('Anno')}</th><th class="r">{t('Versato')}</th><th class="r">{t('Capitale')}</th><th class="r">{t('Netto tasse')}</th><th class="r">{t('In euro di oggi')}</th></tr></thead>
           <tbody>{#each pac.filter((x) => x.year && (x.year % (p.pacYears > 20 ? 5 : p.pacYears > 10 ? 2 : 1) === 0 || x.year === p.pacYears)) as row}
             <tr><td>{row.year}</td><td class="r num">{money(app.disp(row.contributed), cur, 0)}</td><td class="r num">{money(app.disp(row.capital), cur, 0)}</td><td class="r num">{money(app.disp(row.net), cur, 0)}</td><td class="r num muted">{money(app.disp(row.real), cur, 0)}</td></tr>
@@ -292,7 +293,7 @@
     {#if !saved.length}
       <div class="card-b muted">{t('Nessuno scenario salvato. Dal Piano FIRE usa “Salva scenario” per ritrovarlo qui.')}</div>
     {:else}
-      <div class="tbl-wrap"><table class="tbl">
+      <div class="tbl-wrap"><table class="tbl" use:mtable>
         <thead><tr><th>{t('Nome')}</th><th>{t('Salvato il')}</th><th class="r">{t('Mensile')}</th><th class="r">{t('Spesa')}</th><th class="r">{t('FIRE (medio)')}</th><th></th></tr></thead>
         <tbody>{#each saved as s, i}
           {@const f = simulateFire({ ...input, age: s.p.age, start: s.p.start ?? start, monthly: s.p.monthly ?? monthly, monthlyGrowth: s.p.growth, spend: s.p.spend, targetAge: s.p.targetAge, income: s.p.income, oneOff: s.p.oneOff, inflation: s.p.inflation, withdrawal: s.p.withdrawal, horizon: s.p.horizon }, s.p.returns[1])}
@@ -339,6 +340,7 @@
   .kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
   .kpis div, .scen div { display: grid; gap: 3px; }
   .kpis b { font-size: 19px; font-weight: 650; }
+  @media screen and (max-width: 760px) { .kpis { grid-template-columns: minmax(0, 1fr); gap: 8px; } .kpis div { grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 10px; } .kpis b { font-size: 17px; text-align: right; } .scen { gap: 6px; } .scen div { padding: 8px; } .scen b { font-size: 16px; } }
   .scen { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
   .scen div { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
   .scen div.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
@@ -389,6 +391,7 @@
   .card-h h2 { display: flex; align-items: center; gap: 6px; }
   .info { color: var(--text-3); display: inline-grid; cursor: help; }
   .save { display: flex; gap: 8px; align-items: center; }
-  .save input { width: 200px; min-height: 32px; }
+  .save input { width: 200px; min-height: 32px; min-width: 0; }
+  @media screen and (max-width: 760px) { .save { flex-wrap: wrap; width: 100%; } .save input { flex: 1 1 140px; width: auto; } }
   @media (max-width: 1200px) { .fit { grid-template-columns: 1fr; height: auto; } .fit .out { grid-template-rows: auto auto; } .chartcard .chart { flex: none; height: 360px; } .hero2 { grid-template-columns: 1fr; } }
 </style>

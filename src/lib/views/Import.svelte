@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { mtable } from '../ui/mtable';
   import Suggestions from '../ui/Suggestions.svelte';
   import { t, tk } from '../i18n/index.svelte';
   import { app } from '../stores/app.svelte';
@@ -155,7 +156,7 @@
   {#if app.imports.length}
     <section class="card">
       <div class="card-h"><h2>{t("Importazioni precedenti")}</h2></div>
-      <div class="tbl-wrap"><table class="tbl">
+      <div class="tbl-wrap"><table class="tbl" use:mtable>
         <thead><tr><th>{t("Data")}</th><th>{t("File")}</th><th class="n">{t("Righe")}</th><th class="n">{t("Aggiunte")}</th><th class="n">{t("Già presenti")}</th><th><span class="sr">{t("Azioni")}</span></th></tr></thead>
         <tbody>{#each app.imports as i}
           <tr><td class="num">{dateIt(i.at.slice(0, 10))} {i.at.slice(11, 16)}</td><td>{i.filename}</td><td class="n num">{i.rows_total}</td><td class="n num">{i.rows_new}</td><td class="n num">{i.rows_dup}</td>
@@ -198,7 +199,7 @@
     {#if preview}
       <section class="card">
         <div class="card-h"><h2>{t("Anteprima")}</h2><span class="hint">{t('{n} righe lette', { n: preview.rows.length })}{preview.skipped ? ', ' + t('{n} saltate (senza data o importo)', { n: preview.skipped }) : ''}</span></div>
-        <div class="tbl-wrap"><table class="tbl">
+        <div class="tbl-wrap"><table class="tbl" use:mtable>
           <thead><tr><th>{t("Data")}</th><th>{t("Descrizione")}</th><th>{t("Titolo")}</th><th class="n">{t("Quantità")}</th><th class="n">{t("Importo")}</th><th>{t("Tipo")}</th></tr></thead>
           <tbody>{#each preview.rows.slice(-8).reverse() as r}
             <tr><td class="num">{dateIt(r.date)}</td><td class="clip">{r.description}</td><td>{r.alias || ''}</td><td class="n num">{r.quantity ? qty(r.quantity) : ''}</td><td class="n num">{money(r.amount, r.currency, 2, true)}</td><td><span class="tag {r.sure ? '' : 'warn'}">{t(KIND_LABEL[r.kind])}{r.sure ? '' : '?'}</span></td></tr>
@@ -244,7 +245,7 @@
     {#if incomplete.length}
       <section class="card attention">
         <div class="card-h"><h2>{t("Operazioni su titoli da completare")}</h2><span class="hint">{t("Indica titolo e quantità, oppure cambia il tipo del gruppo.")}</span></div>
-        <div class="tbl-wrap"><table class="tbl">
+        <div class="tbl-wrap"><table class="tbl" use:mtable>
           <thead><tr><th>{t("Data")}</th><th>{t("Descrizione")}</th><th class="n">{t("Importo")}</th><th>{t("Titolo")}</th><th class="n">{t("Quantità")}</th></tr></thead>
           <tbody>{#each incomplete.slice(0, 50) as i}
             {@const r = rows[i]}

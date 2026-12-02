@@ -1,0 +1,41 @@
+# Marea dietro un reverse proxy che fornisce HTTPS (Caddy, Traefik, Nginx Proxy Manager, Cloudflare Tunnel).
+# Il contenitore parla HTTP solo verso il proxy, sulla rete interna: non pubblicare la porta 8080 sulla LAN.
+services:
+  marea:
+    image: ghcr.io/rotolino37/marea:latest
+    container_name: marea
+    restart: unless-stopped
+    expose:
+      - "8080"
+    volumes:
+      - marea-data:/data
+    environment:
+      TZ: Europe/Rome
+      MAREA_TLS: "off"
+      MAREA_TRUST_PROXY: "1"
+      MAREA_HSTS: "1"
+      MAREA_PUBLIC_URL: https://marea.example.com
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    networks: [proxy]
+
+  # Esempio con Caddy (certificato Let's Encrypt automatico). Togli questo blocco se usi già un proxy.
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    command: caddy reverse-proxy --from marea.example.com --to marea:8080
+    volumes:
+      - caddy-data:/data
+    networks: [proxy]
+
+networks:
+  proxy:
+
+volumes:
+  marea-data:
+  caddy-data:

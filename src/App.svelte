@@ -21,6 +21,26 @@
   import Settings from './lib/views/Settings.svelte';
   import Tour from './lib/views/Tour.svelte';
   import UpdateDialog from './lib/views/UpdateDialog.svelte';
+  import Access from './lib/views/server/Access.svelte';
+  import Admin from './lib/views/server/Admin.svelte';
+  import Dialog from './lib/ui/Dialog.svelte';
+  import { access } from './lib/stores/access.svelte';
+  import { isServer, sessionLost } from './lib/platform';
+
+  // versione server: sessione scaduta mentre l'app è aperta → nuovo accesso senza perdere i dati in memoria
+  sessionLost.handler = () => { if (isServer() && app.role === 'user' && !app.gate) access.reauth = true; };
+  let conflictOpen = $state(false);
+  $effect(() => { if (access.conflict) conflictOpen = true; });
+  async function keepMine() {
+    const { adoptServerVersion } = await import('./lib/data/server-vault');
+    await adoptServerVersion();
+    conflictOpen = false;
+    const db = app.db as unknown as { execute(q: string): Promise<unknown> } | null;
+    // segna il database come modificato e salva subito questa versione
+    await db?.execute("UPDATE settings SET value = value WHERE key = 'tour_version'");
+    await app.db?.persist?.();
+    app.toast(t('Salvata la versione di questo dispositivo.'), 'ok');
+  }
 
   app.init();
 
@@ -35,6 +55,12 @@
     { id: 'news', label: tk('Notizie'), icon: 'news' },
     { id: 'report', label: tk('Report'), icon: 'report' },
   ] as const;
+
+  // telefono: quattro sezioni in basso, le altre nel menu "Altro"
+  const MAIN = ['overview', 'movements', 'markets', 'plan'];
+  let moreOpen = $state(false);
+  const inMore = $derived(!MAIN.includes(app.route.name === 'asset' ? 'overview' : app.route.name));
+  $effect(() => { void app.route; moreOpen = false; });
 
   // borsa principale del portafoglio, per lo stato della seduta
   const session = $derived.by(() => {
@@ -77,7 +103,11 @@
   });
 </script>
 
-{#if app.locked}
+{#if app.gate}
+  <Access />
+{:else if app.role === 'admin'}
+  <Admin />
+{:else if app.locked}
   <Lock />
 {:else}
 <div class="shell">
@@ -112,6 +142,16 @@
     </div>
   </aside>
 
+  <header class="mtop noprint">
+    <div class="brand"><Logo size={24} /><span>Marea</span></div>
+    {#if session}<span class="dot {session.state}" title="{t(session.ex.short)}: {session.label.toLowerCase()}"></span>{/if}
+    <div class="mt-tools">
+      <button class="icon-btn" onclick={() => app.refreshMarket(true)} aria-label={t("Aggiorna quotazioni")}><span class="ico" class:spin={app.marketBusy}><Icon name="refresh" /></span></button>
+      <button class="icon-btn" onclick={() => privacy.toggle()} aria-label={privacy.on ? t("Mostra gli importi") : t("Nascondi gli importi")} aria-pressed={privacy.on}><Icon name={privacy.on ? 'eyeoff' : 'eye'} /></button>
+      <button class="icon-btn" onclick={() => (app.settingsOpen = true)} aria-label={t("Impostazioni")}><Icon name="gear" /></button>
+    </div>
+  </header>
+
   <main id="main" tabindex="-1">
     {#if app.fatal}
       <div class="fatal card"><Icon name="alert" size={28} /><h1>{t("Impossibile aprire i dati")}</h1><p class="muted">{app.fatal}</p></div>
@@ -134,8 +174,41 @@
       {/key}
     {/if}
   </main>
+
+  <nav class="mtab noprint" aria-label={t("Sezioni")}>
+    {#each NAV.filter((n) => MAIN.includes(n.id)) as n}
+      {@const active = app.route.name === n.id || (n.id === 'overview' && app.route.name === 'asset')}
+      <a href={n.id === 'overview' ? '#/' : `#/${n.id}`} class:active aria-current={active ? 'page' : undefined}><Icon name={n.icon} /><span>{t(n.label)}</span></a>
+    {/each}
+    <button class:active={inMore || moreOpen} aria-expanded={moreOpen} onclick={() => (moreOpen = !moreOpen)}><Icon name="more" /><span>{t("Altro")}</span>{#if unlinked}<b class="mbadge">{unlinked}</b>{/if}</button>
+  </nav>
+  {#if moreOpen}
+    <div class="sheet-bg noprint" onclick={() => (moreOpen = false)} role="presentation"></div>
+    <div class="sheet noprint" role="dialog" aria-label={t("Altro")}>
+      <div class="sheet-grid">
+        {#each NAV.filter((n) => !MAIN.includes(n.id)) as n}
+          <a href={`#/${n.id}`} class:active={app.route.name === n.id}><Icon name={n.icon} /><span>{t(n.label)}</span>{#if n.id === 'instruments' && unlinked}<b class="mbadge">{unlinked}</b>{/if}</a>
+        {/each}
+      </div>
+      <div class="sheet-tools">
+        <button class="btn" onclick={toggleTheme}><Icon name={theme === 'dark' ? 'sun' : 'moon'} size={16} />{theme === 'dark' ? t("Tema chiaro") : t("Tema scuro")}</button>
+        <button class="btn" onclick={() => { moreOpen = false; app.tourOpen = true; }}><Icon name="help" size={16} />{t("Tutorial")}</button>
+        {#if app.protected}<button class="btn" onclick={() => app.lock()}><Icon name="lock" size={16} />{t("Blocca")}</button>{/if}
+      </div>
+      {#if app.update}<button class="update" onclick={() => { moreOpen = false; app.updateOpen = true; }}><Icon name="download" size={16} /><span>{t('Versione {v} disponibile', { v: app.update.version })}</span></button>{/if}
+    </div>
+  {/if}
 </div>
 {/if}
+
+{#if access.reauth}<Access reauth />{/if}
+<Dialog bind:open={conflictOpen} title={t('Dati modificati altrove')}>
+  <p>{t('Il portafoglio è stato salvato da un altro dispositivo mentre lo usavi qui. Scegli quale versione tenere.')}</p>
+  <div class="cbtn">
+    <button class="btn primary" onclick={() => location.reload()}>{t('Ricarica quella del server')}</button>
+    <button class="btn" onclick={keepMine}>{t('Tieni questa e sovrascrivi')}</button>
+  </div>
+</Dialog>
 
 {#if app.ready}
   <Settings />
@@ -148,6 +221,7 @@
 </div>
 
 <style>
+  .cbtn { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
   .shell { display: grid; grid-template-columns: 232px minmax(0, 1fr); height: 100vh; }
   .side { background: var(--side); border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 18px 12px 14px; gap: 4px; min-height: 0; }
   .brand { display: flex; align-items: center; gap: 11px; padding: 4px 8px 22px; font-weight: 700; font-size: 18px; letter-spacing: -0.02em; }
@@ -181,13 +255,41 @@
   .toasts { position: fixed; right: 18px; bottom: 18px; display: grid; gap: 8px; z-index: 80; }
   .toast { background: var(--text); color: var(--bg); padding: 11px 16px; border-radius: var(--r); font-size: 13.5px; max-width: 380px; animation: rise 0.3s var(--ease); box-shadow: var(--shadow); }
   .toast.bad { background: var(--loss); color: #fff; }
-  @media (max-width: 900px) {
+  @media (max-width: 900px) and (min-width: 761px) {
     .shell { grid-template-columns: 64px minmax(0, 1fr); }
     .brand span, nav a span, .session div, .update span { display: none; }
     .brand { padding-left: 5px; } nav a { justify-content: center; }
     .badge { position: absolute; top: 2px; right: 2px; min-width: 16px; height: 16px; }
     .tools { grid-template-columns: 1fr; gap: 4px; }
     .view { padding: 22px 18px 56px; }
+  }
+  .mtop, .mtab, .sheet, .sheet-bg { display: none; }
+  @media screen and (max-width: 760px) {
+    .shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; height: 100vh; height: 100dvh; }
+    .side { display: none; }
+    .mtop { display: flex; align-items: center; gap: 10px; padding: calc(8px + env(safe-area-inset-top)) 10px 8px 14px; border-bottom: 1px solid var(--line); background: var(--side); }
+    .mtop .brand { padding: 0; gap: 9px; font-size: 16px; }
+    .mtop .brand span { display: inline; }
+    .mtop .dot { margin: 0; }
+    .mt-tools { margin-left: auto; display: flex; gap: 2px; }
+    .mt-tools .icon-btn { width: 40px; height: 40px; }
+    .view { padding: 16px 14px 28px; }
+    .mtab { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border-top: 1px solid var(--line); background: var(--side); padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); z-index: 30; }
+    .mtab a, .mtab button { display: grid; justify-items: center; gap: 2px; padding: 6px 2px 4px; min-height: 52px; border: 0; background: none; color: var(--text-3); text-decoration: none; font-size: 11px; font-weight: 580; border-radius: 10px; position: relative; }
+    .mtab span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .mtab .active { color: var(--accent); background: none; box-shadow: none; }
+    .mtab .active :global(svg) { color: var(--accent); }
+    .mbadge { position: absolute; top: 2px; right: calc(50% - 22px); font-size: 10px; min-width: 16px; height: 16px; border-radius: 99px; display: grid; place-items: center; background: var(--warn-soft); color: var(--warn); }
+    .sheet-bg { display: block; position: fixed; inset: 0; background: oklch(14% 0.03 252 / 0.4); z-index: 40; animation: fade 0.2s ease; }
+    .sheet { display: grid; gap: 14px; position: fixed; left: 8px; right: 8px; bottom: calc(68px + env(safe-area-inset-bottom)); z-index: 41; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 14px; box-shadow: var(--shadow); animation: rise 0.25s var(--ease); }
+    .sheet-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+    .sheet-grid a { display: grid; justify-items: center; gap: 6px; padding: 12px 4px; border-radius: var(--r); color: var(--text-2); text-decoration: none; font-size: 12.5px; font-weight: 580; position: relative; background: var(--surface-2); }
+    .sheet-grid a.active { color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+    .sheet-tools { display: flex; gap: 8px; flex-wrap: wrap; }
+    .sheet-tools .btn { flex: 1; min-height: 40px; }
+    .sheet .update { margin: 0; }
+    .toasts { left: 12px; right: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); }
+    .toast { max-width: none; }
   }
   @media print {
     .shell { display: block; height: auto; }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { mtable } from '../ui/mtable';
   import { markets, type WatchItem } from '../stores/markets.svelte';
   import { t, tk } from '../i18n/index.svelte';
   import { bigMoney, money, num, pct, tone } from '../core/format';
@@ -49,7 +50,7 @@
 {#if !items.length}
   <section class="card empty"><Icon name="star" size={26} /><p class="muted">{t('La watchlist è vuota. Cerca uno strumento qui sopra o usa la stella in Mercati.')}</p></section>
 {:else}
-  <section class="card"><div class="tbl-wrap"><table class="tbl">
+  <section class="card"><div class="tbl-wrap"><table class="tbl" use:mtable>
     <thead><tr><th></th><th>{t('Strumento')}</th><th>{t('Tipo')}</th><th>{t('Consenso analisti')}</th><th>{t('Ultimo mese')}</th><th class="n">{t('Prezzo')}</th><th class="n">{t('Oggi')}</th><th class="n">{t('Notizie')}</th></tr></thead>
     <tbody>
       {#each items as w (w.symbol)}
@@ -73,7 +74,8 @@
   .page p { margin-top: 4px; font-size: 13.5px; }
   .srch { display: flex; gap: 10px; align-items: center; border: 1px solid var(--line-2); background: var(--surface); border-radius: var(--r); padding: 0 6px 0 12px; min-height: 42px; color: var(--text-3); margin-bottom: 16px; }
   .srch:focus-within { border-color: var(--accent); }
-  .srch input { flex: 1; border: 0; background: transparent; min-height: 40px; padding: 0; outline: none; box-shadow: none; }
+  .srch input { flex: 1; min-width: 0; border: 0; background: transparent; min-height: 40px; padding: 0; outline: none; box-shadow: none; }
+  @media screen and (max-width: 560px) { .hit { grid-template-columns: auto auto minmax(0, 1fr); } .hit > :nth-child(4) { display: none; } }
   .hits { padding: 6px 12px; margin-bottom: 16px; }
   .hit { display: grid; grid-template-columns: auto 100px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 13.5px; }
   .hit:last-child { border-bottom: 0; }

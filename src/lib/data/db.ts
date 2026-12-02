@@ -6,7 +6,8 @@ export interface Db {
   close?(): Promise<void>;
 }
 
-export const isTauri = () => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+export { isTauri } from '../platform';
+import { isTauri } from '../platform';
 
 /** Migrazioni in ordine. Non modificare quelle già pubblicate: aggiungerne di nuove. */
 export const MIGRATIONS: string[] = [

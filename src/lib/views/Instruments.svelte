@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { mtable } from '../ui/mtable';
   import Suggestions from '../ui/Suggestions.svelte';
   import { terOf } from '../core/costs';
   const kindLabel = (ty: string) => (/azion|equity|stock/i.test(ty) ? t('Azione') : /etf/i.test(ty) ? 'ETF' : ty);
@@ -52,7 +53,7 @@
     {#if !rows.length}
       <div class="card-b muted">{t("Nessun acquisto o vendita importato.")} <a href="#/import">{t("Importa un estratto conto")}</a></div>
     {:else}
-      <div class="tbl-wrap"><table class="tbl">
+      <div class="tbl-wrap"><table class="tbl" use:mtable>
         <thead><tr><th>{t("Nome nell'estratto conto")}</th><th class="n">{t("Operazioni")}</th><th class="n">{t("Quantità")}</th><th>{t("Collegato a")}</th><th class="n" title={t("Costo annuo del fondo, dal KID")}>{t("TER %")}</th><th><span class="sr">{t("Azioni")}</span></th></tr></thead>
         <tbody>
           {#each rows as r (r.alias)}
@@ -83,7 +84,7 @@
   {#if used.length}
     <section class="card">
       <div class="card-h"><h2>{t("Prezzi")}</h2><button class="btn sm" onclick={() => app.refreshMarket(true)}><Icon name="refresh" size={14} />{t("Aggiorna ora")}</button></div>
-      <div class="tbl-wrap"><table class="tbl">
+      <div class="tbl-wrap"><table class="tbl" use:mtable>
         <thead><tr><th>{t("Simbolo")}</th><th>{t("Borsa")}</th><th class="n">{t("Ultimo prezzo")}</th><th>{t("Fonte")}</th><th class="n">{t("Prezzo manuale")}</th></tr></thead>
         <tbody>
           {#each used as i (i.id)}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { mtable } from '../ui/mtable';
   import { t } from '../i18n/index.svelte';
   import { app } from '../stores/app.svelte';
   import { dateIt, money, num, pct, qty, tone } from '../core/format';
@@ -43,7 +44,7 @@
     <section class="pb"><h2>{t("Valore e versato nel tempo")}</h2><PortfolioChart points={pts} mode="value" currency={cur} height={250} /></section>
     <section class="pb">
       <h2>{t("Posizioni")}</h2>
-      <table class="tbl">
+      <table class="tbl" use:mtable>
         <thead><tr><th>{t("Strumento")}</th><th class="n">{t("Quantità")}</th><th class="n">{t("Prezzo medio")}</th><th class="n">{t("Prezzo")}</th><th class="n">{t("Valore")}</th><th class="n">{t("Guadagno")}</th><th class="n">{t("Peso")}</th></tr></thead>
         <tbody>{#each r.positions as p}
           <tr><td><b>{p.name}</b><span class="sub">{p.symbol || ''}</span></td><td class="n num">{qty(p.qty)}</td><td class="n num">{money(D(p.avg), cur)}</td><td class="n num">{money(D(p.price), cur)}</td><td class="n num">{money(D(p.value), cur)}</td><td class="n num {tone(p.gain)}">{money(D(p.gain), cur, 2, true)}<span class="sub">{pct(p.gainPct)}</span></td><td class="n num">{num(p.weight, 1)}%</td></tr>
@@ -63,6 +64,7 @@
   .page p { margin-top: 4px; font-size: 13.5px; }
   .pad { padding: 28px; }
   .paper { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 40px 44px; display: grid; gap: 30px; max-width: 900px; margin: 0 auto; }
+  .paper > * { min-width: 0; }
   .paper h2 { margin-bottom: 12px; }
   .rh { display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; color: var(--text-2); border-bottom: 1px solid var(--line); padding-bottom: 14px; }
   .brand { display: inline-flex; gap: 8px; align-items: center; font-weight: 700; font-size: 15px; color: var(--text); }
@@ -74,7 +76,9 @@
   .bt { height: 8px; border-radius: 99px; background: var(--surface-3); overflow: hidden; }
   .bt i { display: block; height: 100%; border-radius: 99px; }
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+  .two > *, .hero > * { min-width: 0; }
   .pb { break-inside: avoid; }
+  @media screen and (max-width: 760px) { .paper { padding: 18px 14px; gap: 22px; } .hero, .two { grid-template-columns: minmax(0, 1fr); gap: 16px; } .hero { padding: 16px; } .v { font-size: 32px; } .rh { flex-wrap: wrap; gap: 6px; } }
   @media print {
     @page { size: A4; margin: 14mm; }
     .paper { border: 0; padding: 0; max-width: none; gap: 22px; }

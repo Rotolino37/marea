@@ -2345,7 +2345,7 @@ dependencies = [
 
 [[package]]
 name = "marea"
-version = "2026.12.1-beta.6"
+version = "2026.12.1-beta.7"
 dependencies = [
  "base64 0.22.1",
  "chrono",

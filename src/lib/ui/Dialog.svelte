@@ -26,5 +26,6 @@
   dialog::backdrop { background: oklch(14% 0.03 252 / 0.55); backdrop-filter: blur(3px); }
   header { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--surface); z-index: 2; }
   .body { padding: 20px; display: grid; gap: 16px; }
+  @media screen and (max-width: 560px) { dialog, dialog.wide { width: calc(100vw - 16px); max-width: none; max-height: calc(100dvh - 16px); } header { padding: 12px 14px; } .body { padding: 16px 14px; } footer { padding: 12px 14px; flex-wrap: wrap; } }
   footer { display: flex; justify-content: flex-end; gap: 10px; padding: 14px 20px; border-top: 1px solid var(--line); position: sticky; bottom: 0; background: var(--surface); }
 </style>

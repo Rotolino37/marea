@@ -19,7 +19,7 @@
   const ML = 6, MR = 64, MT = 34, MB = 26;
 
   const g = $derived.by(() => {
-    const W = Math.max(320, width), H = height;
+    const W = Math.max(240, width), H = height;
     const n = candles.length;
     if (n < 2) return null;
     const volH = Math.round((H - MT - MB) * 0.16), gap = 10;

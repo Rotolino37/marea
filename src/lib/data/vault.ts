@@ -1,9 +1,8 @@
 // Archivio cifrato: intestazione (vault.json) con le chiavi avvolte, dati in marea.db.enc.
 // Il database vive solo in memoria (sql.js) e su disco esiste solo cifrato.
-import initSqlJs from 'sql.js';
-import wasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
 import { invoke } from '@tauri-apps/api/core';
-import { migrate, type Db } from './db';
+import { type Db } from './db';
+import { loadSqlJs, openSqlJs } from './sqljs';
 import { tk } from '../i18n/index.svelte';
 import {
   b64, decryptData, encryptData, newRecoveryCode, normalizeRecovery, openWithDek, pkce, rand, sealWithDek, unb64, unwrapKey, verifyTotp, wrapKey,
@@ -64,52 +63,18 @@ export async function unlockOidc(h: VaultHeader): Promise<Uint8Array> {
 
 // ---------- database in memoria ----------
 export async function openVaultDb(dek: Uint8Array, h: VaultHeader): Promise<Db> {
-  const SQL = await initSqlJs({ locateFile: () => wasmUrl });
   const plain = await decryptData(dek, await readData());
   session = { dek, header: h };
-  const sql = new SQL.Database(plain);
-  return sqlJsDb(sql, dek);
-}
-
-function sqlJsDb(sql: import('sql.js').Database, dek: Uint8Array): Promise<Db> {
-  const conv = (q: string) => q.replace(/\$\d+/g, '?');
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  let chain: Promise<void> = Promise.resolve();
-  let dirty = false;
-  const persist = () => {
-    if (timer) { clearTimeout(timer); timer = null; }
-    if (!dirty) return chain;
-    dirty = false;
-    // scritture in coda: mai due salvataggi contemporanei
-    chain = chain.then(async () => { await writeData(await encryptData(dek, sql.export())); }).catch((e) => { dirty = true; console.error('salvataggio cifrato non riuscito', e); });
-    return chain;
-  };
-  const db: Db = {
-    execute: async (q, p = []) => {
-      sql.run(conv(q), p as never);
-      const id = sql.exec('SELECT last_insert_rowid() AS id')[0]?.values[0][0] as number;
-      const n = sql.getRowsModified();
-      if (!/^\s*(select|pragma\s+\w+\s*$)/i.test(q)) { dirty = true; if (timer) clearTimeout(timer); timer = setTimeout(persist, 600); }
-      return { lastInsertId: id, rowsAffected: n };
-    },
-    select: async <T,>(q: string, p: unknown[] = []) => {
-      const st = sql.prepare(conv(q));
-      st.bind(p as never);
-      const out: T[] = [];
-      while (st.step()) out.push(st.getAsObject() as T);
-      st.free();
-      return out;
-    },
-    persist,
-  };
-  return migrate(db).then(async () => { await persist(); return db; });
+  const db = await openSqlJs(plain, async (bytes) => { await writeData(await encryptData(dek, bytes)); });
+  await db.persist();
+  return db;
 }
 
 // ---------- attivazione e disattivazione ----------
 /** Cifra il database in chiaro esistente. Restituisce il codice di recupero da mostrare una sola volta. */
 export async function createVault(user: string, pass: string, deletePlainBackups: boolean): Promise<string> {
   const plain = new Uint8Array(await invoke<ArrayBuffer>('plain_db_read'));
-  const SQL = await initSqlJs({ locateFile: () => wasmUrl });
+  const SQL = await loadSqlJs();
   // verifica che il file sia leggibile prima di eliminare qualcosa
   const check = new SQL.Database(plain.length ? plain : undefined);
   const bytes = check.export(); check.close();

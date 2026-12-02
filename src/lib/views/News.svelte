@@ -72,7 +72,8 @@
   .chip { border: 1px solid var(--line-2); background: var(--surface); color: var(--text-2); border-radius: var(--r-sm); min-height: 30px; padding: 0 11px; font-size: 12.5px; font-weight: 550; cursor: pointer; }
   .chip.on { background: var(--text); color: var(--bg); border-color: var(--text); }
   .small { font-size: 12.5px; margin-bottom: 10px; }
-  .news { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 12px; }
+  .news { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(380px, 100%), 1fr)); gap: 12px; }
+  @media screen and (max-width: 760px) { .filters { flex-wrap: wrap; } .filters select { flex: 1 1 100%; } .srch { flex: 1 1 100%; } }
   .item { text-align: left; padding: 14px 16px; display: grid; gap: 6px; align-content: start; color: inherit; font: inherit; cursor: pointer; }
   .item:hover { border-color: var(--line-2); background: var(--surface-2); }
   .meta { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--text-2); }

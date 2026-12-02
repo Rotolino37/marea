@@ -131,6 +131,33 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
 @keyframes fade { from { opacity: 0; } }
+/* telefono: niente zoom automatico sui campi (iOS), controlli più grandi, segmenti scorrevoli */
+.card { min-width: 0; }
+@media screen and (max-width: 760px) {
+  table.cards-m, .cards-m tbody, .cards-m tr, .cards-m td { display: block; }
+  .cards-m thead { display: none; }
+  .cards-m tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 14px; padding: 12px 14px; border-bottom: 1px solid var(--line); position: relative; }
+  .cards-m tbody tr:last-child { border-bottom: 0; }
+  .tbl.cards-m td { padding: 0; border: 0; text-align: left; white-space: normal; min-width: 0; overflow-wrap: anywhere; }
+  .tbl.cards-m td[data-l]:not([data-l='']):not(.m-title)::before { content: attr(data-l); display: block; font-size: 11.5px; font-weight: 600; color: var(--text-3); margin-bottom: 1px; }
+  .cards-m td.m-title { grid-column: 1 / -1; font-size: 14px; }
+  .cards-m tr.m-hasact td.m-title { grid-column: 1; grid-row: 1; padding-right: 4px; }
+  .cards-m td.m-act { grid-column: 2; grid-row: 1; justify-self: end; align-self: start; display: flex; gap: 4px; align-items: center; }
+  .cards-m td.m-full { grid-column: 1 / -1; }
+  .cards-m td:empty { display: none; }
+  input, select, textarea { font-size: 16px; }
+  .btn { min-height: 40px; }
+  .btn.sm { min-height: 34px; }
+  .seg { width: auto; min-width: 0; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+  .seg::-webkit-scrollbar { display: none; }
+  .seg > * { flex: none; }
+  .seg button { min-height: 32px; }
+  .card-h { padding: 14px 14px 0; }
+  .card-b { padding: 14px; }
+  .tbl th, .tbl td { padding: 9px 10px; }
+  .tbl .hide-m { display: none; }
+  h1 { font-size: 24px; }
+}
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; } }
 
 @media print {

@@ -32,7 +32,7 @@
   const H = 280, ML = 6, MR = 56, MT = 12, MB = 26;
   const g = $derived.by(() => {
     if (base.length < 2 || !chosen?.vals) return null;
-    const W = Math.max(320, width), iw = W - ML - MR, ih = H - MT - MB;
+    const W = Math.max(240, width), iw = W - ML - MR, ih = H - MT - MB;
     const t0 = base[0].t, t1 = base[base.length - 1].t;
     const X = (t: number) => ML + ((t - t0) / (t1 - t0 || 1)) * iw;
     const a = base.map((p) => app.disp(p.holdings, p.d)), b = chosen.vals.map((v, i) => app.disp(v, base[i].d)), c = base.map((p) => app.disp(p.traded, p.d));

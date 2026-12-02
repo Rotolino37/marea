@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { mtable } from '../ui/mtable';
   import { t } from '../i18n/index.svelte';
   import { app } from '../stores/app.svelte';
   import { dateIt, money, qty, tone } from '../core/format';
@@ -51,7 +52,7 @@
       <span class="grow"></span>
       <span class="hint num">{t('{n} righe · somma {s}', { n: list.length, s: money(sum, 'EUR', 2, true) })}</span>
     </div>
-    <div class="tbl-wrap"><table class="tbl">
+    <div class="tbl-wrap"><table class="tbl" use:mtable>
       <thead><tr><th>{t("Data")}</th><th>{t("Tipo")}</th><th>{t("Descrizione")}</th>{#if app.accounts.length > 1}<th>{t("Conto")}</th>{/if}<th class="n">{t("Importo")}</th><th class="n">{t("Quantità")}</th><th><span class="sr">{t("Azioni")}</span></th></tr></thead>
       <tbody>
         {#each list.slice(0, limit) as tx (tx.id)}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { mtable } from '../ui/mtable';
   import Star from '../ui/Star.svelte';
   import { t, tk } from '../i18n/index.svelte';
   import { app } from '../stores/app.svelte';
@@ -174,7 +175,7 @@
 
   <section class="card">
     <div class="card-h"><h2>{t("Le tue operazioni")}</h2><span class="hint">{t('{n} operazioni', { n: pos.trades.length })}</span></div>
-    <div class="tbl-wrap"><table class="tbl">
+    <div class="tbl-wrap"><table class="tbl" use:mtable>
       <thead><tr><th>{t("Data")}</th><th>{t("Tipo")}</th><th class="n">{t("Quantità")}</th><th class="n">{t("Prezzo")}</th><th class="n">{t("Importo")}</th></tr></thead>
       <tbody>
         {#each pos.trades.slice().reverse() as tx}
@@ -229,5 +230,6 @@
   .track i { position: absolute; top: 0; height: 100%; border-radius: 3px; }
   .track i.p { left: 50%; background: var(--gain-line); } .track i.n { right: 50%; background: var(--loss-line); }
   @media (max-width: 1100px) { .layout { grid-template-columns: 1fr; } .side { grid-template-columns: 1fr 1fr; } .grid2 { grid-template-columns: 1fr; } }
+  @media screen and (max-width: 760px) { .side { grid-template-columns: minmax(0, 1fr); } .layout { grid-template-columns: minmax(0, 1fr); } .rets { grid-template-columns: repeat(2, 1fr); margin: 12px 14px 14px; } .head > * { min-width: 0; } .head { gap: 12px; } .quote { text-align: left; justify-items: start; } .px { font-size: 30px; } .state { justify-content: flex-start; } }
   .h1s { display: flex; align-items: center; gap: 6px; }
 </style>

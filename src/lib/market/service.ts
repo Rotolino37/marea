@@ -2,14 +2,15 @@
 import type { Series } from '../core/engine';
 import { exchangeOfSymbol } from '../core/markets';
 import type { Candle, Instrument, Quote } from '../core/types';
-import { isTauri, type Db } from '../data/db';
+import { type Db } from '../data/db';
+import { isLive } from '../platform';
 import { getMeta, loadPrices, saveQuoteMeta, savePrices, saveSplits } from '../data/repo';
 import * as bi from './borsaitaliana';
 import { demoDaily, demoIntraday, demoQuote, demoSearch } from './demo';
 import * as yahoo from './yahoo';
 import { tk } from '../i18n/index.svelte';
 
-export const demoMode = () => !isTauri();
+export const demoMode = () => !isLive();
 
 export type Period = '1G' | '5G' | '1M' | '3M' | '6M' | 'YTD' | '1A' | '3A' | '5A' | 'MAX';
 export type Interval = 'auto' | '5m' | '15m' | '1h' | '1d' | '1wk' | '1mo';

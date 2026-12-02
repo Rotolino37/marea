@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { mtable } from './mtable';
   import { app } from '../stores/app.svelte';
   import { t } from '../i18n/index.svelte';
   import type { PortfolioResult } from '../core/engine';
@@ -12,7 +13,7 @@
 
 <div class="card-h"><div><h2>{t('Rendimenti')}</h2>
   <p class="hint">{t('Time-weighted: quanto hanno reso i titoli, indipendentemente da quando hai versato. Money-weighted: il tuo rendimento effettivo, che tiene conto dei tempi dei versamenti. Reale: al netto di un’inflazione del {x}% annuo.', { x: inflation })}</p></div></div>
-<div class="tbl-wrap"><table class="tbl">
+<div class="tbl-wrap"><table class="tbl" use:mtable>
   <thead><tr><th>{t('Anno')}</th><th class="n">{t('Time-weighted')}</th><th class="n">{t('Money-weighted')}</th><th class="n">{t('Reale')}</th></tr></thead>
   <tbody>
     {#each R.years as y (y.year)}
