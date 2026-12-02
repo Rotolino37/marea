@@ -53,6 +53,11 @@ Your broker shows a balance. Marea shows the whole story: every deposit, every p
 - Composition as a donut or a bar, morphing from one to the other, with each holding's contribution to the gain, fund currency exposure, ETF/stock/cash split and the heaviest position.
 - Stocks as well as ETFs: Borsa Italiana's equity pages for Milan shares, and stock splits from the price feed applied to your quantities.
 
+**Markets, watchlist and news**
+- Markets: US stocks with the analyst consensus (Strong Buy to Sell), price target and market cap, filtered by rating or by "in the news"; commodities by group; 18 sectors with a short description. A ticker tape on top, trending stocks or your own list.
+- A watchlist for anything you want to follow without owning it: stocks, ETFs and commodities, added with a star.
+- News from the main financial publications, in every language, with filters by source and language. Articles open in your browser.
+
 **Know what to buy with your next €400**
 - "Invest an amount" opens a three-step window: pick your holdings (and any new ETF or stock by ISIN or ticker), enter the amount, the fee per order and the weights, and Marea tells you how many shares to buy of each.
 - The default weights are your current ones rounded to 5% (45.4 · 28.4 · 25.5 becomes 45 · 30 · 25). Rebalance mode buys more of what is underweight, so the portfolio moves toward the target without selling anything.
@@ -135,7 +140,7 @@ Windows 10 and 11 (x64). macOS (Apple silicon, `.dmg`) and Linux (`.AppImage`, `
 - Everything lives in one SQLite file: `%APPDATA%\io.github.rotolino37.marea\marea.db` on Windows. Settings → Data opens the folder, saves a copy anywhere you like and sets up automatic backups.
 - With encryption on, the folder holds `vault.json` (the data key, wrapped by your password with PBKDF2-SHA256 and by the recovery code) and `marea.db.enc` (AES-256-GCM). The unencrypted database and its old copies are overwritten and deleted when you turn encryption on.
 - Before any database schema change, Marea copies the file to the `backups` folder next to it.
-- The only network requests go to the price sources (Yahoo Finance, Borsa Italiana) for the symbols you hold and for the model portfolios, and to GitHub to check for a new version. No analytics, no telemetry.
+- The only network requests go to the price sources (Yahoo Finance, Borsa Italiana) for the symbols you hold, follow or open in Markets, to the news feeds of the publications listed in News, and to GitHub to check for a new version. No analytics, no telemetry.
 - The AI connector, when you turn it on, writes `mcp-snapshot.json` next to the database (not available with encryption on, since it would be an unencrypted copy). The connector reads only that file and never writes. What the assistant then sends to its own model is up to the assistant you use.
 
 ## Development

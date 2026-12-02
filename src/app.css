@@ -138,3 +138,9 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; }
   .noprint { display: none !important; }
   body { background: #fff; }
 }
+
+/* campi con unità (€, %, anni): il bordo del contenitore mostra il fuoco, niente frecce del numero */
+.in input:focus-visible, .in input:focus { box-shadow: none; outline: none; }
+.in:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 22%, transparent); }
+input[type='number'] { appearance: textfield; -moz-appearance: textfield; }
+input[type='number']::-webkit-inner-spin-button, input[type='number']::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }

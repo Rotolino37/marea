@@ -13,8 +13,12 @@
   import Invest from './Invest.svelte';
   import Returns from '../ui/Returns.svelte';
   import TaxBag from '../ui/TaxBag.svelte';
+  import { taxBag } from '../core/taxbag';
   import FireProgress from '../ui/FireProgress.svelte';
   let investOpen = $state(false);
+  type OTab = 'summary' | 'returns' | 'compare';
+  let otab = $state<OTab>((['summary', 'returns', 'compare'] as const).find((x) => x === app.settings.overview_tab) || 'summary');
+  function setTab(x: OTab) { otab = x; app.saveSetting('overview_tab', x); }
 
   const RANGES = [['1M', 31], ['3M', 92], ['6M', 183], ['YTD', -1], ['1A', 366], ['MAX', 0]] as const;
   let range = $state<string>('MAX');
@@ -53,6 +57,7 @@
     const open = ex ? sessionState(ex, new Date(app.clock)).state === 'open' : false;
     return { label, old: open && Date.now() - d.getTime() > 30 * 60_000 };
   }
+  const hasTax = $derived(taxBag(r, app.splits).events.length > 0);
   const updated = $derived(app.lastUpdate ? timeIt(app.lastUpdate / 1000) : '');
   const STATE: Record<string, [string, string]> = { stale: ['warn', tk('Ultimo prezzo salvato')], manual: ['acc', tk('Prezzo manuale')], unmapped: ['warn', tk('Da collegare')], missing: ['warn', tk('Prezzo assente')] };
 </script>
@@ -87,7 +92,7 @@
     <button class="btn primary" onclick={() => app.go({ name: 'import' })}><Icon name="upload" size={16} />{t("Importa movimenti")}</button>
   </section>
 {:else}
-  <div class="stack">
+  <div class="stack ov">
     {#if app.demo}
       <div class="banner"><Icon name="info" /><div><b>{t("Anteprima con dati di esempio.")}</b> {t("Prezzi e movimenti sono simulati. Nell'app desktop vedi i tuoi dati e le quotazioni reali.")}</div></div>
     {/if}
@@ -98,75 +103,89 @@
       <div class="banner warn"><Icon name="alert" /><div><b>{t("Quotazioni non raggiungibili.")}</b> {t("Uso l'ultimo prezzo salvato.")} <span class="faint">{app.marketError}</span></div></div>
     {/if}
 
-    <section class="card hero" data-tour="chart">
-      <div class="hero-h">
-        <div>
-          <span class="label">{t("Valore del portafoglio")}</span>
-          <div class="big num">{money(D(r.value), cur)}</div>
-          {#if r.positions.some((p) => p.prev)}
-            <span class="chip {tone(r.dayChange)} num">{t('{a} · {b} oggi', { a: money(D(r.dayChange), cur, 2, true), b: pct(r.dayPct) })}</span>
-          {/if}
+    <div class="otabs seg" role="group" aria-label={t("Vista")}>
+      <button aria-pressed={otab === 'summary'} onclick={() => setTab('summary')}>{t("Riepilogo")}</button>
+      <button aria-pressed={otab === 'returns'} onclick={() => setTab('returns')}>{t("Rendimenti, costi e tasse")}</button>
+      <button aria-pressed={otab === 'compare'} onclick={() => setTab('compare')}>{t("Confronto con gli indici")}</button>
+    </div>
+
+    {#if otab === 'summary'}
+      <div class="cols">
+        <div class="col">
+            <section class="card hero" data-tour="chart">
+              <div class="hero-h">
+                <div>
+                  <span class="label">{t("Valore del portafoglio")}</span>
+                  <div class="big num">{money(D(r.value), cur)}</div>
+                  {#if r.positions.some((p) => p.prev)}
+                    <span class="chip {tone(r.dayChange)} num">{t('{a} · {b} oggi', { a: money(D(r.dayChange), cur, 2, true), b: pct(r.dayPct) })}</span>
+                  {/if}
+                </div>
+                <div class="controls">
+                  <div class="seg" role="group" aria-label={t("Cosa mostrare")}>
+                    <button aria-pressed={mode === 'value'} onclick={() => (mode = 'value')}>{t("Valore e versato")}</button>
+                    <button aria-pressed={mode === 'gain'} onclick={() => (mode = 'gain')}>{t("Guadagno")}</button>
+                  </div>
+                  <div class="seg icons" role="group" aria-label={t("Tipo di grafico")}>
+                    {#each STYLES as [k, ic, l]}<button aria-pressed={style === k} onclick={() => setStyle(k)} title={t(l)} aria-label={t(l)}><Icon name={ic} size={16} /></button>{/each}
+                  </div>
+                  <div class="seg" role="group" aria-label={t("Periodo")}>
+                    {#each RANGES as [k]}<button aria-pressed={range === k} onclick={() => (range = k)}>{k}</button>{/each}
+                  </div>
+                </div>
+              </div>
+              <PortfolioChart {points} {mode} {style} currency={cur} height={330} />
+              <div class="legend">
+                <div><span class="sw" style="background:var(--accent)"></span><span class="lbl">{t("Valore attuale")}</span><b class="num">{money(D(r.value), cur)}</b></div>
+                <div><span class="sw dash"></span><span class="lbl">{t("Totale versato")}</span><b class="num">{money(D(r.invested), cur)}</b></div>
+                <div><span class="sw" style="background:{r.gain < 0 ? 'var(--loss-line)' : 'var(--gain-line)'}"></span><span class="lbl">{t("Guadagno lordo")}</span><b class="num {tone(r.gain)}">{money(D(r.gain), cur, 2, true)} <small>{pct(r.gainPct)}</small></b></div>
+                <div><span class="sw ring"></span><span class="lbl">{t("Netto stimato")}</span><b class="num {tone(r.net)}">{money(D(r.net), cur, 2, true)}</b><span class="faint small">{t('dopo {x} di imposta al {r}', { x: money(D(r.taxEstimate), cur, 0), r: pct(r.taxRate, 0, false) })}</span></div>
+              </div>
+            </section>
+          <FireProgress result={r} />
+          <section class="card comp"><Composition result={r} /></section>
         </div>
-        <div class="controls">
-          <div class="seg" role="group" aria-label={t("Cosa mostrare")}>
-            <button aria-pressed={mode === 'value'} onclick={() => (mode = 'value')}>{t("Valore e versato")}</button>
-            <button aria-pressed={mode === 'gain'} onclick={() => (mode = 'gain')}>{t("Guadagno")}</button>
-          </div>
-          <div class="seg icons" role="group" aria-label={t("Tipo di grafico")}>
-            {#each STYLES as [k, ic, l]}<button aria-pressed={style === k} onclick={() => setStyle(k)} title={t(l)} aria-label={t(l)}><Icon name={ic} size={16} /></button>{/each}
-          </div>
-          <div class="seg" role="group" aria-label={t("Periodo")}>
-            {#each RANGES as [k]}<button aria-pressed={range === k} onclick={() => (range = k)}>{k}</button>{/each}
-          </div>
+        <div class="col">
+            <section class="card pos" data-tour="positions">
+              <div class="card-h"><h2>{t("Posizioni")}</h2><span class="hint">{t("Clicca un titolo per la scheda completa")}</span></div>
+              {#if !r.positions.length}
+                <div class="card-b muted">{t("Nessuna posizione aperta.")}</div>
+              {:else}
+                <div class="tbl-wrap"><table class="tbl">
+                  <thead><tr><th>{t("Strumento")}</th><th class="n">{t("Quantità")}</th><th class="n">{t("Prezzo medio")}</th><th class="n">{t("Prezzo")}</th><th class="n">{t("Oggi")}</th><th class="n">{t("Valore")}</th><th class="n">{t("Guadagno")}</th><th class="n">{t("Peso")}</th><th><span class="sr">{t("Ultimi 60 giorni")}</span></th></tr></thead>
+                  <tbody>
+                    {#each r.positions as p (p.key)}
+                      {@const ex = p.symbol ? exchangeOfSymbol(p.symbol) : null}
+                      <tr class="click" onclick={() => app.go({ name: 'asset', key: p.key })} onkeydown={(e) => e.key === 'Enter' && app.go({ name: 'asset', key: p.key })} tabindex="0">
+                        <td>
+                          <span class="nm">{p.name}</span>
+                          <span class="sub">{p.symbol || t('senza simbolo')}{ex ? ` · ${t(ex.short)}` : ''}{#if STATE[p.priceState]} <span class="tag {STATE[p.priceState][0]}">{t(STATE[p.priceState][1])}</span>{/if}</span>
+                        </td>
+                        <td class="n num">{qty(p.qty)}</td>
+                        <td class="n num">{money(D(p.avg), cur)}</td>
+                        <td class="n num">{money(D(p.price), cur)}{#if lastTrade(p.symbol)}{@const lt = lastTrade(p.symbol)!}<span class="sub" class:warnt={lt.old} title={lt.old ? t('Ultimo scambio alle {x}: sui titoli poco scambiati la banca può valorizzare a un prezzo diverso (denaro del market maker).', { x: lt.label }) : t('Orario dell’ultimo scambio')}>{lt.label}</span>{/if}</td>
+                        <td class="n num {tone(p.dayPct)}">{p.dayPct == null ? '–' : pct(p.dayPct)}</td>
+                        <td class="n num">{money(D(p.value), cur)}</td>
+                        <td class="n num {tone(p.gain)}"><b>{money(D(p.gain), cur, 2, true)}</b><span class="sub {tone(p.gain)}">{pct(p.gainPct)}</span></td>
+                        <td class="n num">{num(p.weight, 1)}%</td>
+                        <td class="spark"><Sparkline values={spark(p.symbol)} /></td>
+                      </tr>
+                    {/each}
+                  </tbody>
+                </table></div>
+              {/if}
+            </section>
+          <section class="card comp"><div class="card-h"><h2>{t("Dettaglio del risultato")}</h2></div><div class="card-b"><Breakdown result={r} /></div></section>
         </div>
       </div>
-      <PortfolioChart {points} {mode} {style} currency={cur} height={330} />
-      <div class="legend">
-        <div><span class="sw" style="background:var(--accent)"></span><span class="lbl">{t("Valore attuale")}</span><b class="num">{money(D(r.value), cur)}</b></div>
-        <div><span class="sw dash"></span><span class="lbl">{t("Totale versato")}</span><b class="num">{money(D(r.invested), cur)}</b></div>
-        <div><span class="sw" style="background:{r.gain < 0 ? 'var(--loss-line)' : 'var(--gain-line)'}"></span><span class="lbl">{t("Guadagno lordo")}</span><b class="num {tone(r.gain)}">{money(D(r.gain), cur, 2, true)} <small>{pct(r.gainPct)}</small></b></div>
-        <div><span class="sw ring"></span><span class="lbl">{t("Netto stimato")}</span><b class="num {tone(r.net)}">{money(D(r.net), cur, 2, true)}</b><span class="faint small">{t('dopo {x} di imposta al {r}', { x: money(D(r.taxEstimate), cur, 0), r: pct(r.taxRate, 0, false) })}</span></div>
+    {:else if otab === 'returns'}
+      <div class="cols" class:one={!hasTax}>
+        <div class="col"><section class="card"><Returns result={r} /></section></div>
+        {#if hasTax}<div class="col"><TaxBag result={r} /></div>{/if}
       </div>
-    </section>
-
-    <FireProgress result={r} />
-
-    <section class="card" data-tour="positions">
-      <div class="card-h"><h2>{t("Posizioni")}</h2><span class="hint">{t("Clicca un titolo per la scheda completa")}</span></div>
-      {#if !r.positions.length}
-        <div class="card-b muted">{t("Nessuna posizione aperta.")}</div>
-      {:else}
-        <div class="tbl-wrap"><table class="tbl">
-          <thead><tr><th>{t("Strumento")}</th><th class="n">{t("Quantità")}</th><th class="n">{t("Prezzo medio")}</th><th class="n">{t("Prezzo")}</th><th class="n">{t("Oggi")}</th><th class="n">{t("Valore")}</th><th class="n">{t("Guadagno")}</th><th class="n">{t("Peso")}</th><th><span class="sr">{t("Ultimi 60 giorni")}</span></th></tr></thead>
-          <tbody>
-            {#each r.positions as p (p.key)}
-              {@const ex = p.symbol ? exchangeOfSymbol(p.symbol) : null}
-              <tr class="click" onclick={() => app.go({ name: 'asset', key: p.key })} onkeydown={(e) => e.key === 'Enter' && app.go({ name: 'asset', key: p.key })} tabindex="0">
-                <td>
-                  <span class="nm">{p.name}</span>
-                  <span class="sub">{p.symbol || t('senza simbolo')}{ex ? ` · ${t(ex.short)}` : ''}{#if STATE[p.priceState]} <span class="tag {STATE[p.priceState][0]}">{t(STATE[p.priceState][1])}</span>{/if}</span>
-                </td>
-                <td class="n num">{qty(p.qty)}</td>
-                <td class="n num">{money(D(p.avg), cur)}</td>
-                <td class="n num">{money(D(p.price), cur)}{#if lastTrade(p.symbol)}{@const lt = lastTrade(p.symbol)!}<span class="sub" class:warnt={lt.old} title={lt.old ? t('Ultimo scambio alle {x}: sui titoli poco scambiati la banca può valorizzare a un prezzo diverso (denaro del market maker).', { x: lt.label }) : t('Orario dell’ultimo scambio')}>{lt.label}</span>{/if}</td>
-                <td class="n num {tone(p.dayPct)}">{p.dayPct == null ? '–' : pct(p.dayPct)}</td>
-                <td class="n num">{money(D(p.value), cur)}</td>
-                <td class="n num {tone(p.gain)}"><b>{money(D(p.gain), cur, 2, true)}</b><span class="sub {tone(p.gain)}">{pct(p.gainPct)}</span></td>
-                <td class="n num">{num(p.weight, 1)}%</td>
-                <td class="spark"><Sparkline values={spark(p.symbol)} /></td>
-              </tr>
-            {/each}
-          </tbody>
-        </table></div>
-      {/if}
-    </section>
-
-    <section class="card comp"><Composition result={r} /></section>
-    <section class="card comp"><div class="card-h"><h2>{t("Dettaglio del risultato")}</h2></div><div class="card-b"><Breakdown result={r} /></div></section>
-    <section class="card"><Returns result={r} /></section>
-    <TaxBag result={r} />
-
-    <Benchmarks result={r} />
+    {:else}
+      <Benchmarks result={r} />
+    {/if}
   </div>
 {/if}
 
@@ -178,6 +197,17 @@
   .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   .stack { display: grid; gap: 18px; }
   .stack > * { min-width: 0; }
+  .otabs { justify-self: start; }
+  /* due colonne indipendenti sugli schermi larghi: le schede non lasciano buchi fra una riga e l'altra */
+  .ov { container-type: inline-size; }
+  .cols { display: grid; gap: 18px; align-items: start; }
+  .col { display: grid; gap: 18px; min-width: 0; }
+  .col > * { min-width: 0; }
+  @container (min-width: 1280px) { .cols { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); } .cols.one { grid-template-columns: 1fr; } }
+  .pos { container-type: inline-size; }
+  .pos .nm { display: block; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pos .sub { white-space: nowrap; }
+  @container (max-width: 860px) { .pos .spark, .pos th:last-child { display: none; } }
   .comp { container-type: inline-size; }
   .hero { padding: 20px 20px 8px; }
   .hero-h { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; align-items: flex-start; margin-bottom: 8px; }

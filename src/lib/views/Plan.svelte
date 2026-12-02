@@ -53,7 +53,9 @@
   // grafico FIRE
   let width = $state(760);
   let hover = $state<number | null>(null);
-  const H = 300, ML = 8, MR = 62, MT = 16, MB = 28;
+  let chartH = $state(300);
+  const H = $derived(Math.max(220, Math.min(720, chartH - 12)));
+  const ML = 8, MR = 62, MT = 16, MB = 28;
   const chart = $derived.by(() => {
     const W = Math.max(360, width), iw = W - ML - MR, ih = H - MT - MB;
     const now = toMs(today());
@@ -111,15 +113,17 @@
 {/snippet}
 
 {#if tab === 'fire'}
-  <div class="layout">
+  <div class="layout fit">
     <aside class="card inputs">
       <h3>{t('I tuoi dati')}</h3>
-      {@render numField(t('Età attuale'), p.age, (v) => (p.age = v), { min: 14, max: 90 })}
-      <div class="f2">{@render numField(t('Già investito'), start, (v) => (p.start = v), { suffix: '€', step: 1000 })}{@render fromMarea(p.start == null, () => (p.start = null))}</div>
-      <div class="f2">{@render numField(t('Investimento mensile'), monthly, (v) => (p.monthly = v), { suffix: '€', step: 50 })}{@render fromMarea(p.monthly == null, () => (p.monthly = null))}</div>
-      {@render numField(t('Aumento annuo del versamento'), p.growth, (v) => (p.growth = v), { suffix: '%', step: 0.5 })}
-      {@render numField(t('Spesa mensile desiderata'), p.spend, (v) => (p.spend = v), { suffix: '€', step: 100, hint: t('In euro di oggi: l’inflazione è già considerata.') })}
-      {@render numField(t('Età a cui vorresti smettere'), p.targetAge, (v) => (p.targetAge = v), { min: p.age + 1, max: 90 })}
+      <div class="g2">
+        {@render numField(t('Età attuale'), p.age, (v) => (p.age = v), { min: 14, max: 90 })}
+        {@render numField(t('Età a cui vorresti smettere'), p.targetAge, (v) => (p.targetAge = v), { min: p.age + 1, max: 90 })}
+        <div class="f2">{@render numField(t('Già investito'), start, (v) => (p.start = v), { suffix: '€', step: 1000 })}{@render fromMarea(p.start == null, () => (p.start = null))}</div>
+        <div class="f2">{@render numField(t('Investimento mensile'), monthly, (v) => (p.monthly = v), { suffix: '€', step: 50 })}{@render fromMarea(p.monthly == null, () => (p.monthly = null))}</div>
+        {@render numField(t('Spesa mensile desiderata'), p.spend, (v) => (p.spend = v), { suffix: '€', step: 100, hint: t('In euro di oggi') })}
+        {@render numField(t('Aumento annuo del versamento'), p.growth, (v) => (p.growth = v), { suffix: '%', step: 0.5 })}
+      </div>
 
       <h3>{t('Pensione e altre entrate')}</h3>
       {#each p.income as inc, i}
@@ -147,7 +151,8 @@
     </aside>
 
     <div class="out">
-      <section class="card result">
+      <section class="card result compact">
+        <div class="hero2">
         {#if mid.fireAge != null}
           <div class="big"><span class="label">{t('Libertà finanziaria a')}</span><b class="num">{t('{n} anni', { n: mid.fireAge })}</b>
             <span class="muted">{t('fra {y}, con rendimento medio del {r}%', { y: yrs(mid.fireAge - p.age), r: num(p.returns[1], 1) })}</span></div>
@@ -160,6 +165,7 @@
           <div><span class="label">{t('Capitale che avrai a {n} anni', { n: p.targetAge })}</span><b class="num {atTarget && atTarget.capital >= atTarget.needed ? 'up' : 'down'}">{money(app.disp(atTarget?.capital ?? 0), cur, 0)}</b></div>
           <div><span class="label">{t('Versamenti totali fino ad allora')}</span><b class="num">{money(app.disp(atTarget?.contributed ?? 0), cur, 0)}</b></div>
         </div>
+        </div>
         <div class="scen">
           {#each scen as s, i}
             <div class:on={i === 1}><span class="label">{[t('Pessimistico'), t('Medio'), t('Ottimistico')][i]} · {num(s.rate, 1)}%</span>
@@ -169,10 +175,11 @@
         </div>
       </section>
 
-      <section class="card">
-        <div class="card-h"><h2>{t('Il capitale negli anni')}</h2>
-          <div class="lg"><span><i class="c-past"></i>{t('Il tuo portafoglio finora')}</span><span><i class="c-mid"></i>{t('Scenario medio')}</span><span><i class="c-band"></i>{t('Fra pessimistico e ottimistico')}</span><span><i class="c-need"></i>{t('Capitale necessario')}</span></div></div>
-        <div class="chart"><div class="cw" bind:clientWidth={width}>
+      <section class="card chartcard">
+        <div class="card-h"><h2>{t('Il capitale negli anni')} <span class="info" title={t('Il capitale necessario copre la spesa non coperta dalle altre entrate, rivalutata per l’inflazione, al tasso di prelievo scelto e al lordo delle tasse sulla parte di guadagno. Rendimenti costanti: i mercati reali oscillano.')}><Icon name="info" size={14} /></span></h2>
+          <div class="save"><input type="text" placeholder={t('Nome dello scenario')} bind:value={saveName} /><button class="btn sm" onclick={saveNow}><Icon name="download" size={14} />{t('Salva scenario')}</button></div></div>
+        <div class="lg pad"><span><i class="c-past"></i>{t('Il tuo portafoglio finora')}</span><span><i class="c-mid"></i>{t('Scenario medio')}</span><span><i class="c-band"></i>{t('Fra pessimistico e ottimistico')}</span><span><i class="c-need"></i>{t('Capitale necessario')}</span></div>
+        <div class="chart" bind:clientHeight={chartH}><div class="cw" bind:clientWidth={width}>
           <svg width="100%" height={H} viewBox="0 0 {chart.W} {H}" role="img" aria-label={t('Il capitale negli anni')} onpointermove={move} onpointerleave={() => (hover = null)}>
             {#if mid.fireAge != null}
               <rect x={chart.X(p.age)} y={MT} width={chart.X(mid.fireAge) - chart.X(p.age)} height={chart.ih} class="z-acc" />
@@ -209,9 +216,7 @@
             {/if}
           {/if}
         </div></div>
-        <p class="note">{t('Il capitale necessario copre la spesa non coperta dalle altre entrate, rivalutata per l’inflazione, al tasso di prelievo scelto e al lordo delle tasse sulla parte di guadagno. Rendimenti costanti: i mercati reali oscillano.')}</p>
       </section>
-      <div class="row save"><input type="text" placeholder={t('Nome dello scenario')} bind:value={saveName} /><button class="btn" onclick={saveNow}><Icon name="download" size={14} />{t('Salva scenario')}</button></div>
     </div>
   </div>
 
@@ -363,11 +368,27 @@
   .tip { position: absolute; top: 14px; transform: translateX(-50%); background: var(--surface); border: 1px solid var(--line-2); border-radius: var(--r); padding: 9px 12px; font-size: 12.5px; min-width: 210px; box-shadow: var(--shadow); pointer-events: none; }
   .tip b { display: block; color: var(--text-2); margin-bottom: 4px; }
   .tip div { display: flex; justify-content: space-between; gap: 12px; line-height: 1.7; }
-  .note { font-size: 12px; color: var(--text-3); padding: 8px 20px 16px; max-width: 95ch; }
-  .save input { flex: 1; max-width: 320px; }
   .bars { display: flex; align-items: flex-end; gap: 3px; height: 160px; padding: 12px 20px 0; }
   .bar { flex: 1; height: 100%; display: flex; flex-direction: column-reverse; min-width: 3px; }
   .bar i { display: block; } .bar .c { background: var(--invested); border-radius: 0 0 2px 2px; } .bar .g { background: var(--gain-line); border-radius: 2px 2px 0 0; }
   .r { text-align: right; }
   @media (max-width: 1080px) { .layout { grid-template-columns: 1fr; } .inputs { position: static; } }
+  /* Piano FIRE in una sola schermata: dati a sinistra (scorrono solo se lo spazio non basta), grafico che riempie l'altezza */
+  .fit { grid-template-columns: 470px minmax(0, 1fr); height: calc(100vh - 150px); min-height: 600px; align-items: stretch; }
+  .fit .inputs { position: static; overflow-y: auto; align-content: start; gap: 10px; padding: 4px 16px 14px; }
+  .fit .inputs h3 { margin-top: 6px; padding-top: 10px; }
+  .g2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; align-items: start; }
+  .fit .out { grid-template-rows: auto minmax(0, 1fr); min-height: 0; gap: 14px; }
+  .compact { padding: 16px 20px; gap: 14px; }
+  .hero2 { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 2fr); gap: 20px; align-items: end; }
+  .compact .big b { font-size: 30px; }
+  .compact .scen div { padding: 8px 12px; }
+  .chartcard { display: flex; flex-direction: column; min-height: 0; }
+  .chartcard .card-h { flex-wrap: wrap; gap: 10px; }
+  .chartcard .chart { flex: 1 1 0; min-height: 0; overflow: hidden; padding-bottom: 10px; }
+  .card-h h2 { display: flex; align-items: center; gap: 6px; }
+  .info { color: var(--text-3); display: inline-grid; cursor: help; }
+  .save { display: flex; gap: 8px; align-items: center; }
+  .save input { width: 200px; min-height: 32px; }
+  @media (max-width: 1200px) { .fit { grid-template-columns: 1fr; height: auto; } .fit .out { grid-template-rows: auto auto; } .chartcard .chart { flex: none; height: 360px; } .hero2 { grid-template-columns: 1fr; } }
 </style>

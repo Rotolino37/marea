@@ -2345,7 +2345,7 @@ dependencies = [
 
 [[package]]
 name = "marea"
-version = "2026.12.1-beta.5"
+version = "2026.12.1-beta.6"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -2358,6 +2358,7 @@ dependencies = [
  "tauri-plugin-notification",
  "tauri-plugin-opener",
  "tauri-plugin-sql",
+ "tokio",
  "windows",
  "windows-future",
 ]

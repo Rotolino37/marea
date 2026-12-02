@@ -1,4 +1,4 @@
-import { i18n } from '../i18n/index.svelte';
+import { i18n, t } from '../i18n/index.svelte';
 import { privacy } from './privacy.svelte';
 
 const cache = new Map<string, Intl.NumberFormat>();
@@ -55,4 +55,14 @@ export function compact(v: number): string {
   if (a >= 1e6) return num(v / 1e6, a >= 1e7 ? 0 : 1) + ' M';
   if (a >= 1e4) return num(v / 1e3, a >= 1e5 ? 0 : 1) + 'k';
   return num(v, a < 10 ? 2 : a < 100 ? 1 : 0);
+}
+
+/** Capitalizzazione: 1,2 Bln / 845,3 Mld (in italiano), 1.2 T / 845.3 B (in inglese). */
+export function bigMoney(v: number | null | undefined): string {
+  if (v == null || !Number.isFinite(v)) return '–';
+  if (privacy.on) return '•••';
+  const a = Math.abs(v);
+  if (a >= 1e12) return num(v / 1e12, 2) + ' ' + t('Bln');
+  if (a >= 1e9) return num(v / 1e9, 1) + ' ' + t('Mld');
+  return num(v / 1e6, 0) + ' ' + t('Mln');
 }

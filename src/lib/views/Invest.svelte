@@ -66,6 +66,18 @@
     } catch { /* prezzo non disponibile: si può inserire a mano */ }
   }
 
+  // strumento inserito a mano (non quotato o non trovato)
+  let manualOpen = $state(false);
+  let mName = $state('');
+  let mIsin = $state('');
+  let mPrice = $state(0);
+  function addManual() {
+    const key = 'manual:' + mName.trim();
+    if (rows.some((x) => x.key === key)) return;
+    rows = [...rows, { key, symbol: mName.trim(), name: mName.trim(), price: +mPrice, value: 0, held: false, on: true, target: 0, isin: mIsin.trim().toUpperCase() || null }];
+    mName = ''; mIsin = ''; mPrice = 0; manualOpen = false;
+  }
+
   const sel = $derived(rows.filter((x) => x.on));
   const sum = $derived(sel.reduce((s, x) => s + (+x.target || 0), 0));
   const ready1 = $derived(sel.length > 0);
@@ -112,6 +124,16 @@
       <input type="search" placeholder={t('ISIN o ticker, es. IE00B4L5Y983 o SWDA')} bind:value={query} onkeydown={(e) => e.key === 'Enter' && search()} />
       <button class="btn" onclick={search} disabled={searching}><Icon name="search" size={15} />{searching ? t('Cerco…') : t('Cerca')}</button>
     </div>
+    {#if !manualOpen}
+      <button class="lnk" onclick={() => (manualOpen = true)}>{t('Non lo trovi? Inseriscilo a mano')}</button>
+    {:else}
+      <div class="manual">
+        <div class="field"><label for="mn">{t('Nome o ticker')}</label><input id="mn" type="text" bind:value={mName} placeholder={t('Es. Fondo pensione, BTP 2035')} /></div>
+        <div class="field"><label for="mi">{t('ISIN (facoltativo)')}</label><input id="mi" type="text" bind:value={mIsin} /></div>
+        <div class="field"><label for="mp">{t('Prezzo per quota')}</label><span class="in"><input id="mp" type="number" min="0" step="0.01" bind:value={mPrice} /><i>€</i></span></div>
+        <button class="btn" onclick={addManual} disabled={!mName.trim() || !(mPrice > 0)}>{t('Aggiungi')}</button>
+      </div>
+    {/if}
     {#if hits.length}
       <div class="hits">
         {#each hits as h (h.symbol)}
@@ -214,11 +236,12 @@
   .small { font-size: 12px; }
   .big { font-size: 15px; font-weight: 650; }
   tr.zero td { color: var(--text-3); }
-  .lnk { border: 0; background: none; color: var(--accent); padding: 0; cursor: pointer; font-size: 12.5px; }
+  .lnk { border: 0; background: none; color: var(--accent); padding: 0; cursor: pointer; font-size: 12.5px; justify-self: start; }
   .sum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding: 12px 14px; background: var(--surface-2); border-radius: var(--r); }
   .sum div { display: grid; gap: 2px; }
   .sum b { font-size: 17px; }
   .check { display: flex; gap: 10px; align-items: center; font-size: 13.5px; }
   .check input { width: 16px; height: 16px; accent-color: var(--accent); }
   .grow { flex: 1; }
+  .manual { display: grid; grid-template-columns: 1.4fr 1fr 150px auto; gap: 10px; align-items: end; padding: 12px; border: 1px dashed var(--line-2); border-radius: var(--r); }
 </style>

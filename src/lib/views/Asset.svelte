@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Star from '../ui/Star.svelte';
   import { t, tk } from '../i18n/index.svelte';
   import { app } from '../stores/app.svelte';
   import { calendarReturns, periodReturns, valueAt, fxSymbol } from '../core/engine';
@@ -73,7 +74,7 @@
 {:else}
   <header class="head">
     <div class="title">
-      <h1>{pos.name}</h1>
+      <h1 class="h1s">{pos.name}{#if sym}<Star item={{ symbol: sym, name: pos.name, kind: /azion|equity|stock/i.test(inst?.type || '') ? 'stock' : 'fund' }} size={18} />{/if}</h1>
       <div class="chips">
         {#if sym}<span class="tag num">{sym}</span>{/if}
         {#if ex}<span class="tag">{t(ex.name)}</span>{/if}
@@ -228,4 +229,5 @@
   .track i { position: absolute; top: 0; height: 100%; border-radius: 3px; }
   .track i.p { left: 50%; background: var(--gain-line); } .track i.n { right: 50%; background: var(--loss-line); }
   @media (max-width: 1100px) { .layout { grid-template-columns: 1fr; } .side { grid-template-columns: 1fr 1fr; } .grid2 { grid-template-columns: 1fr; } }
+  .h1s { display: flex; align-items: center; gap: 6px; }
 </style>

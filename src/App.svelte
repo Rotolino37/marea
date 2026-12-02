@@ -14,6 +14,9 @@
   import Report from './lib/views/Report.svelte';
   import Plan from './lib/views/Plan.svelte';
   import Lock from './lib/views/Lock.svelte';
+  import Markets from './lib/views/Markets.svelte';
+  import Watchlist from './lib/views/Watchlist.svelte';
+  import News from './lib/views/News.svelte';
   import { privacy } from './lib/core/privacy.svelte';
   import Settings from './lib/views/Settings.svelte';
   import Tour from './lib/views/Tour.svelte';
@@ -27,6 +30,9 @@
     { id: 'instruments', label: tk('Strumenti'), icon: 'link' },
     { id: 'import', label: tk('Importa'), icon: 'upload' },
     { id: 'plan', label: tk('Pianifica'), icon: 'plan' },
+    { id: 'markets', label: tk('Mercati'), icon: 'globe' },
+    { id: 'watchlist', label: tk('Watchlist'), icon: 'star' },
+    { id: 'news', label: tk('Notizie'), icon: 'news' },
     { id: 'report', label: tk('Report'), icon: 'report' },
   ] as const;
 
@@ -120,7 +126,10 @@
           {:else if app.route.name === 'instruments'}<Instruments />
           {:else if app.route.name === 'import'}<Import />
           {:else if app.route.name === 'report'}<Report />
-          {:else if app.route.name === 'plan'}<Plan />{/if}
+          {:else if app.route.name === 'plan'}<Plan />
+          {:else if app.route.name === 'markets'}<Markets />
+          {:else if app.route.name === 'watchlist'}<Watchlist />
+          {:else if app.route.name === 'news'}<News />{/if}
         </div>
       {/key}
     {/if}
@@ -163,7 +172,7 @@
   .spin { animation: spin 0.9s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
   main { overflow-y: auto; min-width: 0; outline: none; }
-  .view { max-width: 1240px; margin: 0 auto; padding: 28px 32px 64px; animation: fade 0.25s ease; }
+  .view { max-width: 1720px; margin: 0 auto; padding: 28px 32px 64px; animation: fade 0.25s ease; }
   .loading { height: 100%; display: grid; place-items: center; align-content: center; gap: 18px; }
   .bar { width: 140px; height: 3px; background: var(--surface-3); border-radius: 99px; overflow: hidden; }
   .bar i { display: block; width: 40%; height: 100%; background: var(--accent); border-radius: 99px; animation: slide 1.1s ease-in-out infinite; }

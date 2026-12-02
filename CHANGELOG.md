@@ -1,5 +1,14 @@
 # Changelog
 
+## [2026.12.1-beta.6] - 2026-12-02
+
+- Markets: stocks, commodities and sectors. A ticker tape, search by ticker or ISIN, trending US stocks or your own list, filters by analyst consensus (Strong Buy, Buy, Hold, Sell) or "in the news", sorting by consensus, change, market cap or name, list or grid view, price target and number of analysts. Commodities by group (energy, metals, agriculture, livestock); 18 sectors with a short description and how many stocks are rated Buy or better.
+- News: headlines from the main financial publications in every language (Reuters, Bloomberg, Financial Times, The Wall Street Journal, CNBC, MarketWatch, The Economist, Yahoo Finance, Il Sole 24 Ore, Milano Finanza, Handelsblatt, Les Echos, Expansión), with search and filters by source and language.
+- Watchlist: follow any stock, ETF or commodity with the star, from Markets, the security page or the search.
+- Overview: three views (summary, returns and costs, comparison with indexes) and two columns on wide screens; the app now uses the full width of large windows.
+- Plan: the FIRE planner fits on one screen, with the chart filling the available height.
+- Invest an amount: securities can be added by hand with their price; fixed the focus outline and arrows of the amount fields.
+
 ## [2026.12.1-beta.5] - 2026-12-02
 
 - Update check: new versions are also looked up by tag, because GitHub's list of releases sometimes leaves out the latest ones (beta 3 and 4 were missing from it). A release whose installer is still being built is not offered yet.

@@ -36,7 +36,7 @@
   <p class="sec">{t("Costi annui stimati")}</p>
   <div><span>{t("Costo dei fondi (TER)")}{#if yearly.missing}<small class="faint"> · {t("TER mancante per alcuni titoli")}</small>{/if}</span><b class="num down">{money(-D(yearly.ter), cur)}</b></div>
   <div><span>{t('Imposta di bollo ({x})', { x: pct(STAMP_DUTY, 1, false) })}</span><b class="num down">{money(-D(yearly.stamp), cur)}</b></div>
-  <div><span>{t("Commissioni degli ultimi 12 mesi")}</span><b class="num down">{money(-D(yearly.fees), cur)}</b></div>
+  <div><span>{t("Commissioni degli ultimi 12 mesi")}</span><b class="num {yearly.fees > 0.005 ? 'down' : ''}">{money(yearly.fees > 0.005 ? -D(yearly.fees) : 0, cur)}</b></div>
   <div class="tot"><span>{t("Totale all'anno")}</span><b class="num down">{money(-D(yearly.total), cur)} <small class="faint">({pct(yearly.pct, 2, false)})</small></b></div>
 {#if extra.length}
     <p class="sec">{t("Già compresi nel valore")}</p>
