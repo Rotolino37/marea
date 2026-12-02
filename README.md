@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Rotolino37/marea/releases">Download for Windows</a> ·
+  <a href="https://github.com/Rotolino37/marea-releases/releases">Download</a> ·
   <a href="#features">Features</a> ·
   <a href="#supported-banks-and-brokers">Supported banks</a> ·
   <a href="#development">Development</a>
@@ -53,6 +53,17 @@ Your broker shows a balance. Marea shows the whole story: every deposit, every p
 - Composition as a donut or a bar, morphing from one to the other, with each holding's contribution to the gain, fund currency exposure, ETF/stock/cash split and the heaviest position.
 - Stocks as well as ETFs: Borsa Italiana's equity pages for Milan shares, and stock splits from the price feed applied to your quantities.
 
+**Know what to buy with your next €400**
+- "Invest an amount" opens a three-step window: pick your holdings (and any new ETF or stock by ISIN or ticker), enter the amount, the fee per order and the weights, and Marea tells you how many shares to buy of each.
+- The default weights are your current ones rounded to 5% (45.4 · 28.4 · 25.5 becomes 45 · 30 · 25). Rebalance mode buys more of what is underweight, so the portfolio moves toward the target without selling anything.
+- Whole shares for banks like Fineco that do not sell fractions, or fractional shares for brokers that do, with fees and the cash left over. The target allocation is saved and shown next to the composition.
+
+**Costs, returns and taxes**
+- Estimated yearly costs: each fund's TER (editable, pre-filled for common ETFs), stamp duty and the fees of the last 12 months.
+- Returns by year, time-weighted and money-weighted, and real after inflation.
+- An estimate of the Italian tax loss carry-forward: offsettable capital losses with their expiry, remembering that ETF gains cannot offset them.
+- The last trade time next to each price, flagged when it is old: on thinly traded ETFs your bank may value the position at the market maker's bid instead.
+
 **What if you had bought the index?**
 - "If you had invested in…" replays your own buys and sells, same amounts on the same days, into model portfolios like those popular on justETF and extraETF: MSCI World, FTSE All-World, S&P 500, World 88/12, 60/40 stocks and bonds, 80/20 stocks and gold. You see what each would be worth today next to your holdings.
 
@@ -64,6 +75,12 @@ Your broker shows a balance. Marea shows the whole story: every deposit, every p
 <p align="center">
   <img src="docs/media/plan.png" alt="FIRE planner with scenarios and projected capital" width="900">
 </p>
+
+**Private by design**
+- Optional encryption: protect Marea with a username and password and the database is encrypted with AES-256. It only exists decrypted in memory while the app is unlocked; without signing in nothing is visible.
+- A recovery code, two-step verification with any authenticator app (TOTP), Windows Hello (face, fingerprint, PIN or a security key), sign-in through your own OpenID Connect provider such as Authelia, Authentik or Keycloak, and auto-lock after inactivity.
+- One click hides every amount, for screen sharing.
+- Automatic backups to a folder of your choice, for example OneDrive or a NAS; they stay encrypted when your data is.
 
 **Ask your AI assistant, locally**
 - An optional MCP connector lets assistants on your computer (Claude Desktop, LM Studio, any MCP client) read your portfolio: summary, positions, transactions with filters, performance and a savings-plan simulation. It is off by default, read-only, and runs as `marea --mcp` on your machine; Settings adds it to Claude Desktop with one click.
@@ -107,18 +124,19 @@ Excel 97-2003 binary files (.xls) are not read directly: open them in Excel or L
 
 ## Install
 
-1. Download `Marea_<version>_x64-setup.exe` from [Releases](https://github.com/Rotolino37/marea/releases). Versions follow the release date (`2026.12.1`); betas are marked as pre-releases.
+1. Download `Marea_<version>_x64-setup.exe` from [Releases](https://github.com/Rotolino37/marea-releases/releases). Versions follow the release date (`2026.12.1`); betas are marked as pre-releases.
 2. Run it. The installer works per user and does not need administrator rights.
 3. The installer is not code-signed yet, so Windows SmartScreen may show "Windows protected your PC". Choose **More info**, then **Run anyway**. Signing is planned.
 
-Windows 10 and 11 (x64). macOS and Linux builds will follow.
+Windows 10 and 11 (x64). macOS (Apple silicon, `.dmg`) and Linux (`.AppImage`, `.deb`) builds are published with each release; they are unsigned, so on macOS open the app with right click → Open the first time. Windows Hello and OIDC sign-in are Windows-only for now.
 
 ## Your data
 
-- Everything lives in one SQLite file: `%APPDATA%\io.github.rotolino37.marea\marea.db` on Windows. Settings → Data opens the folder and saves a copy anywhere you like.
+- Everything lives in one SQLite file: `%APPDATA%\io.github.rotolino37.marea\marea.db` on Windows. Settings → Data opens the folder, saves a copy anywhere you like and sets up automatic backups.
+- With encryption on, the folder holds `vault.json` (the data key, wrapped by your password with PBKDF2-SHA256 and by the recovery code) and `marea.db.enc` (AES-256-GCM). The unencrypted database and its old copies are overwritten and deleted when you turn encryption on.
 - Before any database schema change, Marea copies the file to the `backups` folder next to it.
 - The only network requests go to the price sources (Yahoo Finance, Borsa Italiana) for the symbols you hold and for the model portfolios, and to GitHub to check for a new version. No analytics, no telemetry.
-- The AI connector, when you turn it on, writes `mcp-snapshot.json` next to the database. The connector reads only that file and never writes. What the assistant then sends to its own model is up to the assistant you use.
+- The AI connector, when you turn it on, writes `mcp-snapshot.json` next to the database (not available with encryption on, since it would be an unencrypted copy). The connector reads only that file and never writes. What the assistant then sends to its own model is up to the assistant you use.
 
 ## Development
 
@@ -139,17 +157,16 @@ src/lib/data      SQLite schema, versioned migrations, queries
 src/lib/market    price providers (Borsa Italiana, Yahoo Finance) and simulated data for the preview
 src/lib/views     screens
 src/lib/i18n      dictionaries (Italian phrases are the keys)
-src-tauri         window, plugins, backup and update commands
+src-tauri         window, plugins, backup, update, vault (DPAPI, Windows Hello, OIDC) and MCP commands
 ```
 
 Translations: write user-facing text in Italian inside `t('…')` or `tk('…')` and add the phrase to `src/lib/i18n/{en,fr,de,es}.json`. `npm test` fails if any phrase is missing or a placeholder differs.
 
-Releases: versions are `YYYY.M.N`, betas `YYYY.M.N-beta.K`. Bump the version in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, add a section to `CHANGELOG.md` and merge to `main`. When `main` carries a version without a release, the release workflow builds the Windows installer, creates the `vYYYY.M.N` tag and publishes the release (betas as pre-releases); installed copies pick it up through the update check. The repository must be public for installed copies to see new releases.
+Releases: versions are `YYYY.M.N`, betas `YYYY.M.N-beta.K`. Bump the version in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, add a section to `CHANGELOG.md` and merge to `main`. When `main` carries a version without a release, the release workflow creates the `vYYYY.M.N` release (betas as pre-releases), builds Windows, macOS and Linux, and copies installers and notes to the public repository [marea-releases](https://github.com/Rotolino37/marea-releases), where installed copies look for updates. The copy needs the `RELEASES_TOKEN` secret: a fine-grained token with *Contents: read and write* on `marea-releases` only.
 
 ## Roadmap
 
-- macOS and Linux builds
-- Code signing for the Windows installer
+- Code signing for the Windows and macOS builds
 - More statement formats, including PDF statements
 - Price sources from more exchanges' own data feeds
 

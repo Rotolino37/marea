@@ -3,10 +3,12 @@
   import { app } from '../stores/app.svelte';
   import type { PortfolioResult } from '../core/engine';
   import { money, pct, tone } from '../core/format';
+  import { annualCosts, STAMP_DUTY } from '../core/costs';
   let { result: r }: { result: PortfolioResult } = $props();
   const cur = $derived(app.displayCurrency);
   const D = (v: number) => app.disp(v);
   // commissioni, bollo, Tobin tax, ritenute e imposte già pagate: quanto ti è costato finora investire
+  const yearly = $derived(annualCosts(r));
   const costs = $derived(r.fees + Object.values(r.taxes).reduce((s, v) => s + v, 0));
   const extra = $derived.by(() => {
     const e: [string, number][] = [];
@@ -20,7 +22,7 @@
   });
 </script>
 
-<div class="bd"><div class="cols" class:two={extra.length > 0}>
+<div class="bd"><div class="cols">
 <div class="rows">
   <div><span>{t("Totale versato")}</span><b class="num">{money(D(r.invested), cur)}</b></div>
   <div><span>{t("Valore dei titoli")}</span><b class="num">{money(D(r.valueHoldings), cur)}</b></div>
@@ -30,13 +32,18 @@
   <div><span>{t('Imposta stimata sulle plusvalenze latenti ({x})', { x: pct(r.taxRate, 0, false) })}</span><b class="num down">{money(-D(r.taxEstimate), cur)}</b></div>
   <div class="tot"><span>{t("Guadagno netto stimato")}</span><b class="num {tone(r.net)}">{money(D(r.net), cur, 2, true)}</b></div>
 </div>
+<div class="rows">
+  <p class="sec">{t("Costi annui stimati")}</p>
+  <div><span>{t("Costo dei fondi (TER)")}{#if yearly.missing}<small class="faint"> · {t("TER mancante per alcuni titoli")}</small>{/if}</span><b class="num down">{money(-D(yearly.ter), cur)}</b></div>
+  <div><span>{t('Imposta di bollo ({x})', { x: pct(STAMP_DUTY, 1, false) })}</span><b class="num down">{money(-D(yearly.stamp), cur)}</b></div>
+  <div><span>{t("Commissioni degli ultimi 12 mesi")}</span><b class="num down">{money(-D(yearly.fees), cur)}</b></div>
+  <div class="tot"><span>{t("Totale all'anno")}</span><b class="num down">{money(-D(yearly.total), cur)} <small class="faint">({pct(yearly.pct, 2, false)})</small></b></div>
 {#if extra.length}
-  <div class="rows">
     <p class="sec">{t("Già compresi nel valore")}</p>
     {#each extra as [k, v]}<div><span>{k}</span><b class="num {tone(v)}">{money(D(v), cur, 2, true)}</b></div>{/each}
     {#if costs < -0.005}<div class="tot"><span>{t("Costi e imposte pagati")}</span><b class="num down">{money(D(costs), cur, 2, true)}</b></div>{/if}
-  </div>
 {/if}
+</div>
 </div></div>
 
 <style>
@@ -49,7 +56,7 @@
   .sec { font-size: 12px; font-weight: 600; color: var(--text-3); margin: 16px 0 2px; }
   .bd { container-type: inline-size; }
   @container (min-width: 720px) {
-    .cols.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 48px; align-items: start; }
-    .cols.two .sec { margin-top: 0; padding: 9px 0; border-bottom: 1px solid var(--line); }
+    .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 48px; align-items: start; }
+    .cols .rows > .sec:first-child { margin-top: 0; padding: 9px 0; border-bottom: 1px solid var(--line); }
   }
 </style>

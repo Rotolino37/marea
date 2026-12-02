@@ -3,8 +3,8 @@ name: Release
 # Versioni: AAAA.M.N, beta come AAAA.M.N-beta.K (pubblicate come prerelease).
 # Per pubblicare: aggiorna "version" in package.json, src-tauri/tauri.conf.json e src-tauri/Cargo.toml,
 # aggiungi la sezione in CHANGELOG.md e porta il commit su main. Se per quella versione non esiste
-# ancora un tag vX.Y.Z, il workflow compila il setup e crea tag e release. Funziona anche con un tag
-# spinto a mano o avviandolo da Actions (Run workflow).
+# ancora un tag vX.Y.Z, il workflow crea la release, compila Windows, macOS e Linux e copia tutto
+# nel repository pubblico Rotolino37/marea-releases (da cui l'app controlla gli aggiornamenti).
 on:
   push:
     branches: [main]
@@ -47,10 +47,39 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  windows:
+  create:
     needs: decide
     if: needs.decide.outputs.release == 'true'
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
+    outputs:
+      id: ${{ steps.r.outputs.id }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: r
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="${{ needs.decide.outputs.tag }}"; v="${tag#v}"
+          awk -v v="$v" '$0 ~ "^## \\[?"v"\\]?" {f=1; next} /^## / {f=0} f' CHANGELOG.md > notes.md
+          [ -s notes.md ] || echo "Marea $v" > notes.md
+          pre=""; [ "${{ needs.decide.outputs.prerelease }}" = "true" ] && pre="--prerelease"
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --target "$GITHUB_SHA" --title "${{ needs.decide.outputs.title }}" --notes-file notes.md $pre
+          echo "id=$(gh api repos/$GITHUB_REPOSITORY/releases/tags/$tag --jq .id)" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: [decide, create]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            args: --bundles nsis
+          - os: macos-latest
+            args: --bundles dmg
+          - os: ubuntu-22.04
+            args: --bundles appimage,deb
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -58,21 +87,12 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: swatinem/rust-cache@v2
         with: { workspaces: src-tauri }
+      - name: Librerie di sistema (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
       - run: npm ci
       - run: npm test
-
-      - name: Note di rilascio dal CHANGELOG
-        id: notes
-        shell: bash
-        run: |
-          v="${{ needs.decide.outputs.tag }}"; v="${v#v}"
-          awk -v v="$v" '$0 ~ "^## \\[?"v"\\]?" {f=1; next} /^## / {f=0} f' CHANGELOG.md > notes.md
-          [ -s notes.md ] || echo "Marea $v" > notes.md
-          {
-            echo 'body<<EOF'
-            cat notes.md
-            echo 'EOF'
-          } >> "$GITHUB_OUTPUT"
+        if: runner.os == 'Windows'
 
       # Firma del codice per Windows: quando avrai un certificato (per esempio con SignPath),
       # aggiungi qui il passo di firma dell'eseguibile prodotto da tauri-action.
@@ -81,10 +101,13 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tagName: ${{ needs.decide.outputs.tag }}
-          releaseName: ${{ needs.decide.outputs.title }}
-          releaseBody: ${{ steps.notes.outputs.body }}
-          releaseCommitish: ${{ github.sha }}
-          releaseDraft: false
-          prerelease: ${{ needs.decide.outputs.prerelease }}
-          args: --bundles nsis
+          releaseId: ${{ needs.create.outputs.id }}
+          args: ${{ matrix.args }}
+
+  mirror:
+    needs: [decide, build]
+    if: always() && needs.decide.outputs.release == 'true'
+    uses: ./.github/workflows/mirror.yml
+    with:
+      tag: ${{ needs.decide.outputs.tag }}
+    secrets: inherit

@@ -171,3 +171,8 @@ export async function saveQuoteMeta(db: Db, symbol: string, q: { price: number |
        last_price = excluded.last_price, prev_close = excluded.prev_close, last_time = excluded.last_time, source = excluded.source`,
     [symbol, q.currency ?? null, q.exchange ?? null, q.name ?? null, q.price, q.prevClose, q.time, q.source]);
 }
+
+export async function setTer(db: Db, id: number, ter: number | null) {
+  await db.execute('UPDATE instruments SET ter = $1 WHERE id = $2', [ter, id]);
+  await db.persist?.();
+}

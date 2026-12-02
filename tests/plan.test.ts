@@ -89,3 +89,32 @@ describe('frazionamenti', () => {
     expect(r.positions[0].avg).toBeCloseTo(25, 6);
   });
 });
+
+import { yearlyReturns } from '../src/lib/core/returns';
+describe('rendimenti', () => {
+  it('versamenti non sono rendimento; +10% di mercato = +10% time-weighted', () => {
+    const P = (d: string, value: number, invested: number) => ({ d, t: Date.parse(d), value, invested, gain: value - invested, holdings: value, traded: invested });
+    const s = [P('2024-01-02', 1000, 1000), P('2024-06-03', 1100, 1000), P('2024-06-04', 2100, 2000), P('2024-12-31', 2100, 2000)];
+    const r = yearlyReturns(s, 0);
+    expect(r.years[0].twr).toBeCloseTo(10, 6);
+    expect(r.years[0].mwr!).toBeGreaterThan(0);
+  });
+});
+
+import { taxBag } from '../src/lib/core/taxbag';
+describe('zainetto fiscale', () => {
+  const tx = (id: number, date: string, kind: 'buy' | 'sell', q: number, amount: number) => ({ id, account_id: 1, import_id: 1, date, value_date: null, amount, currency: 'EUR', description: '', full_desc: null, kind, alias: 'X', isin: null, quantity: q, price: null, fee: null, tax: null, ord: id, fingerprint: String(id) });
+  const pos = (name: string, type: string, trades: ReturnType<typeof tx>[]) => ({ key: name, inst: { type } as never, aliases: [], name, symbol: name, trades } as never);
+  it('perdita su ETF crea credito; guadagno su ETF non lo usa; guadagno su azione sì', () => {
+    const r = { positions: [], closed: [
+      pos('ETF1', 'ETF', [tx(1, '2024-01-10', 'buy', 10, -1000), tx(2, '2024-06-10', 'sell', 10, 800)]),
+      pos('ETF2', 'ETF', [tx(3, '2024-01-10', 'buy', 10, -1000), tx(4, '2025-03-10', 'sell', 10, 1300)]),
+      pos('AZ', 'Azione', [tx(5, '2024-01-10', 'buy', 10, -1000), tx(6, '2025-06-10', 'sell', 10, 1150)]),
+    ] } as never;
+    const b = taxBag(r, {}, new Date('2026-01-01'));
+    expect(b.etfGains).toBeCloseTo(300, 6);
+    expect(b.available).toBeCloseTo(50, 6);
+    expect(b.credits[0].expires).toBe(2028);
+    expect(b.taxableStockGains).toBeCloseTo(0, 6);
+  });
+});

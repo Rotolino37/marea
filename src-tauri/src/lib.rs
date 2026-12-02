@@ -1,4 +1,5 @@
 pub mod mcp;
+pub mod vault;
 
 use serde_json::{json, Value};
 use std::fs;
@@ -42,7 +43,7 @@ fn export_db(app: AppHandle, dest: String) -> Result<(), String> {
     fs::copy(&src, PathBuf::from(dest)).map(|_| ()).map_err(|e| e.to_string())
 }
 
-const RELEASES: &str = "https://github.com/Rotolino37/marea/releases/download/";
+const RELEASES: &str = "https://github.com/Rotolino37/marea-releases/releases/download/";
 
 /// Scarica il programma di installazione della nuova versione, lo avvia e chiude l'app.
 /// Accetta solo file delle release ufficiali del progetto su GitHub.
@@ -133,6 +134,45 @@ fn install_claude_config() -> Result<String, String> {
     Ok(path.to_string_lossy().into_owned())
 }
 
+/// Copia di sicurezza in una cartella scelta dall'utente, mantenendo solo le ultime `keep`.
+/// Con l'archivio cifrato copia i file cifrati, altrimenti il database.
+#[tauri::command]
+fn backup_to(app: AppHandle, dest: String, keep: u32) -> Result<String, String> {
+    let src_dir = data_dir(&app)?;
+    let out = PathBuf::from(&dest);
+    fs::create_dir_all(&out).map_err(|e| e.to_string())?;
+    let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S").to_string();
+    let enc = src_dir.join(vault::HEADER).exists();
+    let files: Vec<(&str, String)> = if enc {
+        vec![(vault::HEADER, format!("marea-{stamp}.vault.json")), (vault::DATA, format!("marea-{stamp}.db.enc"))]
+    } else {
+        vec![(DB_FILE, format!("marea-{stamp}.db"))]
+    };
+    for (src, name) in &files {
+        let p = src_dir.join(src);
+        if !p.exists() { return Err(format!("{src} non trovato")); }
+        fs::copy(&p, out.join(name)).map_err(|e| e.to_string())?;
+    }
+    // rotazione: raggruppa per data nel nome
+    let mut stamps: Vec<String> = fs::read_dir(&out).map_err(|e| e.to_string())?.flatten()
+        .filter_map(|e| e.file_name().to_str().map(|s| s.to_string()))
+        .filter(|n| n.starts_with("marea-") && (n.ends_with(".db") || n.ends_with(".db.enc") || n.ends_with(".vault.json")))
+        .map(|n| n[6..21.min(n.len())].to_string())
+        .collect();
+    stamps.sort();
+    stamps.dedup();
+    let keep = keep.max(1) as usize;
+    if stamps.len() > keep {
+        for old in &stamps[..stamps.len() - keep] {
+            for ext in [".db", ".db.enc", ".vault.json"] {
+                let p = out.join(format!("marea-{old}{ext}"));
+                if p.exists() { let _ = fs::remove_file(p); }
+            }
+        }
+    }
+    Ok(out.join(&files[0].1).to_string_lossy().into_owned())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -140,7 +180,11 @@ pub fn run() {
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![data_path, backup_db, export_db, install_update, write_mcp_snapshot, clear_mcp_snapshot, mcp_info, install_claude_config])
+        .plugin(tauri_plugin_notification::init())
+        .invoke_handler(tauri::generate_handler![data_path, backup_db, export_db, install_update, write_mcp_snapshot, clear_mcp_snapshot, mcp_info, install_claude_config, backup_to,
+            vault::vault_exists, vault::vault_header, vault::vault_write_header, vault::vault_read_data, vault::vault_write_data,
+            vault::plain_db_read, vault::plain_db_write, vault::plain_db_remove, vault::vault_remove,
+            vault::hello_available, vault::hello_enroll, vault::hello_unlock, vault::dpapi_protect, vault::oidc_login, vault::oidc_unlock])
         .run(tauri::generate_context!())
         .expect("errore durante l'avvio di Marea");
 }

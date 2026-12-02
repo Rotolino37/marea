@@ -1,7 +1,18 @@
 # Changelog
 
-## [Unreleased]
+## [2026.12.1-beta.3] - 2026-12-02
 
+- Encrypted data: protect Marea with username and password. The database is encrypted with AES-256 and only exists decrypted in memory; without signing in nothing is visible. Recovery code, two-step verification with any authenticator app (TOTP), Windows Hello (face, fingerprint, PIN or security key), sign-in with OpenID Connect (Authelia, Authentik, Keycloak), auto-lock after inactivity.
+- Invest an amount: a three-step window that tells you how many shares to buy. Pick holdings and new securities by ISIN or ticker, set the amount, fee per order and weights (current weights rounded to 5% by default), then get whole or fractional shares, what is left in cash and the weights after the purchase. Rebalances without selling and saves the target allocation, shown next to the composition.
+- Updates and downloads now come from the public repository Rotolino37/marea-releases; macOS (dmg) and Linux (AppImage, deb) builds.
+- Last trade time next to each price, highlighted when it is more than 30 minutes old during the session: on thinly traded ETFs the bank may value the position at the market maker's bid instead.
+- Estimated yearly costs: fund TER (editable per security in Securities), stamp duty and fees of the last 12 months.
+- Returns by year: time-weighted, money-weighted and real.
+- Tax loss carry-forward (estimate): offsettable capital losses with their expiry; ETF gains do not offset them.
+- Progress toward financial independence on the Overview, from the saved plan.
+- Automatic backups to a folder of your choice (OneDrive, NAS), with frequency and number of copies to keep; encrypted when the data is encrypted.
+- Windows notifications: price thresholds, large daily moves, monthly contribution reminder.
+- Hide amounts with one click.
 - The guided tour appears only once, never again after updates.
 - Settings: choose whether to receive beta versions.
 - Overview chart: smooth area, angular area or candlesticks (open, high, low, close per period).

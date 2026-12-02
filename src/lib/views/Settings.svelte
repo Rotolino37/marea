@@ -1,10 +1,12 @@
 <script lang="ts">
   import { i18n, LANGS, systemLang, t, tk, type Lang } from '../i18n/index.svelte';
-  import { app, APP_REPO } from '../stores/app.svelte';
+  import { app, RELEASES_REPO } from '../stores/app.svelte';
   import { isTauri } from '../data/db';
   import Dialog from '../ui/Dialog.svelte';
   import Icon from '../ui/Icon.svelte';
   import { openExternal } from '../ui/external';
+  import Security from './Security.svelte';
+  import Alerts from './Alerts.svelte';
 
   let tax = $state('');
   let path = $state('');
@@ -58,6 +60,12 @@
   }
   async function copySnippet() { try { await navigator.clipboard.writeText(snippet); app.toast(t('Configurazione copiata.'), 'ok'); } catch { /* */ } }
 
+  async function pickBackupDir() {
+    const { open } = await import('@tauri-apps/plugin-dialog');
+    const dir = await open({ directory: true, multiple: false, title: t("Cartella per le copie automatiche") });
+    if (typeof dir === 'string') { await app.saveSetting('backup_dir', dir); await app.autoBackup(true); }
+  }
+
   async function resetDemo() {
     const { resetBrowserDb } = await import('../data/browser-db');
     resetBrowserDb(); location.reload();
@@ -94,14 +102,31 @@
     <h3>{t("Dati")}</h3>
     {#if isTauri()}
       <p class="hint">{t("I dati restano sul tuo computer, in questo file:")} <span class="num path">{path}</span>. {t("Prima di ogni aggiornamento dello schema ne salvo una copia nella cartella “backups”.")}</p>
-      <div class="btns"><button class="btn" onclick={openFolder}><Icon name="folder" size={15} />{t("Apri la cartella")}</button><button class="btn" onclick={exportDb}><Icon name="download" size={15} />{t("Salva una copia")}</button></div>
+      <div class="btns"><button class="btn" onclick={openFolder}><Icon name="folder" size={15} />{t("Apri la cartella")}</button>{#if !app.protected}<button class="btn" onclick={exportDb}><Icon name="download" size={15} />{t("Salva una copia")}</button>{/if}</div>
+      <div class="bk">
+        <div class="field"><span class="label">{t("Copie automatiche")}</span>
+          <div class="row1"><input type="text" readonly value={app.settings.backup_dir || ''} placeholder={t("Nessuna cartella scelta")} /><button class="btn" onclick={pickBackupDir}><Icon name="folder" size={15} />{t("Scegli")}</button></div>
+          <span class="hint">{t("Per esempio una cartella di OneDrive o del NAS. Con i dati cifrati le copie restano cifrate.")}</span></div>
+        {#if app.settings.backup_dir}
+          <div class="row2">
+            <div class="field"><label for="be">{t("Frequenza")}</label><select id="be" value={app.settings.backup_every || 'day'} onchange={(e) => app.saveSetting('backup_every', e.currentTarget.value)}>
+              <option value="start">{t("A ogni avvio")}</option><option value="day">{t("Una volta al giorno")}</option><option value="week">{t("Una volta alla settimana")}</option></select></div>
+            <div class="field"><label for="bkk">{t("Copie da tenere")}</label><input id="bkk" type="number" min="1" max="200" value={app.settings.backup_keep || '10'} onchange={(e) => app.saveSetting('backup_keep', e.currentTarget.value)} /></div>
+            <button class="btn" onclick={() => app.autoBackup(true)}><Icon name="download" size={15} />{t("Copia ora")}</button>
+          </div>
+          {#if app.settings.backup_last}<span class="hint">{t("Ultima copia: {d}", { d: new Date(app.settings.backup_last).toLocaleString() })}</span>{/if}
+        {/if}
+      </div>
     {:else}
       <p class="hint">{t("Anteprima nel browser: i dati di esempio sono salvati in questo browser.")}</p>
       <div class="btns"><button class="btn danger" onclick={resetDemo}>{t("Ripristina i dati di esempio")}</button></div>
     {/if}
   </section>
+  <Security />
+  <Alerts />
   <section>
     <h3>{t("Connettore AI (MCP)")}</h3>
+    {#if app.protected}<p class="hint">{t("Con i dati cifrati il connettore è disattivato: scriverebbe una copia in chiaro del portafoglio.")}</p>{:else}
     <label class="check"><input type="checkbox" checked={mcpOn} disabled={!isTauri()} onchange={(e) => toggleMcp(e.currentTarget.checked)} />
       <span><b>{t("Permetti agli assistenti AI sul tuo computer di leggere il portafoglio")}</b><span class="hint">{t("Solo in locale e in sola lettura: Marea scrive una fotografia dei dati nella sua cartella e l'assistente (Claude Desktop, LM Studio, altri client MCP) la legge avviando Marea in modalità connettore. Niente passa da internet, salvo ciò che l'assistente stesso invia al suo modello.")}</span></span></label>
     {#if mcpOn && isTauri()}
@@ -114,6 +139,7 @@
     {:else if !isTauri()}
       <p class="hint">{t("Disponibile nell'app installata.")}</p>
     {/if}
+    {/if}
   </section>
   <section>
     <h3>{t("Aiuto")}</h3>
@@ -122,7 +148,7 @@
     <div class="btns">
       <button class="btn" onclick={() => { app.settingsOpen = false; app.tourOpen = true; }}><Icon name="help" size={15} />{t("Rivedi il tutorial")}</button>
       <button class="btn" onclick={() => app.checkUpdate(true)}><Icon name="refresh" size={15} />{t("Controlla aggiornamenti")}</button>
-      <button class="btn" onclick={() => openExternal(`https://github.com/${APP_REPO}`)}><Icon name="external" size={15} />{t("Pagina del progetto")}</button>
+      <button class="btn" onclick={() => openExternal(`https://github.com/${RELEASES_REPO}`)}><Icon name="external" size={15} />{t("Pagina del progetto")}</button>
     </div>
     <p class="hint">Marea {app.version} · {t('licenza MIT')}</p>
   </section>
@@ -142,4 +168,8 @@
   .btns { display: flex; gap: 8px; flex-wrap: wrap; }
   .path { word-break: break-all; color: var(--text-2); }
   #lang { justify-self: start; min-width: 280px; }
+  .bk { display: grid; gap: 10px; margin-top: 4px; }
+  .row1 { display: flex; gap: 8px; }
+  .row1 input { flex: 1; }
+  .row2 { display: grid; grid-template-columns: 1fr 140px auto; gap: 12px; align-items: end; }
 </style>

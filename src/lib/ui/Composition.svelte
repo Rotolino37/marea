@@ -7,6 +7,7 @@
   let { result: r }: { result: PortfolioResult } = $props();
   const cur = $derived(app.displayCurrency);
 
+  const target = $derived.by<Record<string, number>>(() => { try { return JSON.parse(app.settings.target_alloc || '{}'); } catch { return {}; } });
   const items = $derived.by(() => {
     const it = r.positions.map((p, i) => ({ key: p.key, n: p.name, sym: p.symbol, v: p.value, gain: p.gain, c: `var(--c${(i % 5) + 1})` }));
     if (r.cash > 1) it.push({ key: 'cash', n: t('Liquidità sul conto'), sym: null, v: r.cash, gain: 0, c: 'var(--c6)' });
@@ -112,7 +113,8 @@
     {#each items as x (x.key)}
       <li class:on={hover === x.key} onpointerenter={() => (hover = x.key)} onpointerleave={() => (hover = null)}>
         <span class="sw" style="background:{x.c}"></span><span class="n" title={x.n}>{#if x.sym}<b>{x.sym.replace(/\.[A-Z]+$/, '')}</b> {#if x.n !== x.sym}<span class="faint">{x.n}</span>{/if}{:else}{x.n}{/if}</span>
-        <span class="p num">{num(x.f * 100, 1)}%</span><span class="v num">{money(app.disp(x.v), cur, 0)}</span>
+        <span class="p num">{num(x.f * 100, 1)}%</span>
+        {#if Object.keys(target).length}{@const tg = x.sym ? target[x.sym] : undefined}<span class="tg num" title={t('Obiettivo')}>{tg != null ? `→ ${num(tg, 0)}%` : ''}</span>{/if}<span class="v num">{money(app.disp(x.v), cur, 0)}</span>
       </li>
     {/each}
   </ul>
@@ -155,6 +157,7 @@
   .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .p { color: var(--text-2); width: 50px; text-align: right; }
   .v { width: 84px; text-align: right; }
+  .tg { width: 46px; text-align: right; color: var(--text-3); font-size: 12px; }
   .glance { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--line); }
   .blk { padding: 14px 20px 18px; display: grid; gap: 7px; align-content: start; min-width: 0; }
   .blk + .blk { border-left: 1px solid var(--line); }

@@ -10,6 +10,7 @@ export async function openTauriDb(): Promise<Db> {
       return { lastInsertId: r.lastInsertId as number | undefined, rowsAffected: r.rowsAffected };
     },
     select: (q, p = []) => sql.select(q, p),
+    close: async () => { await sql.close(); },
   };
   await db.execute('PRAGMA foreign_keys = ON');
   // copia di sicurezza prima di ogni aggiornamento dello schema
