@@ -1,6 +1,6 @@
 <script lang="ts">
   import { i18n, LANGS, systemLang, t, tk, type Lang } from '../i18n/index.svelte';
-  import { app, APP_REPO, TOUR_VERSION } from '../stores/app.svelte';
+  import { app, APP_REPO } from '../stores/app.svelte';
   import { isTauri } from '../data/db';
   import Dialog from '../ui/Dialog.svelte';
   import Icon from '../ui/Icon.svelte';
@@ -117,12 +117,14 @@
   </section>
   <section>
     <h3>{t("Aiuto")}</h3>
+    <label class="check"><input type="checkbox" checked={app.betaUpdates} onchange={(e) => app.saveSetting('beta_updates', e.currentTarget.checked ? '1' : '0')} />
+      <span><b>{t("Ricevi anche le versioni beta")}</b><span class="hint">{t("Le beta arrivano prima, con le novità ancora in prova. Se la togli, ti propongo solo le versioni stabili.")}</span></span></label>
     <div class="btns">
       <button class="btn" onclick={() => { app.settingsOpen = false; app.tourOpen = true; }}><Icon name="help" size={15} />{t("Rivedi il tutorial")}</button>
       <button class="btn" onclick={() => app.checkUpdate(true)}><Icon name="refresh" size={15} />{t("Controlla aggiornamenti")}</button>
       <button class="btn" onclick={() => openExternal(`https://github.com/${APP_REPO}`)}><Icon name="external" size={15} />{t("Pagina del progetto")}</button>
     </div>
-    <p class="hint">Marea {app.version} · {t('licenza MIT')} · {t('tutorial v{v}', { v: TOUR_VERSION })}</p>
+    <p class="hint">Marea {app.version} · {t('licenza MIT')}</p>
   </section>
 </Dialog>
 

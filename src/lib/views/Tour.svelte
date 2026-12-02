@@ -1,7 +1,7 @@
 <script lang="ts">
   import { t, tk } from '../i18n/index.svelte';
   import { tick } from 'svelte';
-  import { app, TOUR_VERSION } from '../stores/app.svelte';
+  import { app } from '../stores/app.svelte';
   import Logo from '../ui/Logo.svelte';
 
   interface Step { target?: string; route?: 'overview' | 'import' | 'instruments'; title: string; text: string }
@@ -75,7 +75,7 @@
     app.tourOpen = false;
     if (app.route.name !== 'overview') app.go({ name: 'overview' });
     document.getElementById('main')?.scrollTo({ top: 0 });
-    await app.saveSetting('tour_version', String(TOUR_VERSION));
+    await app.saveSetting('tour_version', '1');
   }
 </script>
 

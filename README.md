@@ -79,7 +79,7 @@ Your broker shows a balance. Marea shows the whole story: every deposit, every p
 - Returns over 1, 3 and 6 months, year to date, 1, 3 and 5 years, plus one bar per calendar year.
 
 **Made to be used every day**
-- A guided tour on first launch. It appears once, and again only after an update that changes the interface substantially. You can replay it from the help button.
+- A guided tour on first launch. It appears only once, updates included; you can replay it from the help button.
 - Five languages: Italian, English, French, German and Spanish. Marea follows the Windows display language and falls back to English; you can override it in Settings.
 - Light and dark themes, a printable report (save as PDF from the print dialog), and keyboard navigation throughout.
 - Automatic update check: when a new version is published, Marea shows what changed and on Windows installs it with one click, then reopens.

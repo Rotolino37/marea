@@ -534,7 +534,6 @@
  "simbolo non trovato": "symbole introuvable",
  "tempo scaduto": "délai dépassé",
  "totale {x}": "total {x}",
- "tutorial v{v}": "tutoriel v{v}",
  "ultimo scambio {x}": "dernier échange {x}",
  "usa il valore del portafoglio": "utiliser la valeur du portefeuille",
  "{a} collegato a {b}.": "{a} lié à {b}.",
@@ -560,5 +559,7 @@
  "{x} in meno del tuo": "{x} de moins que le vôtre",
  "{x} in più del tuo": "{x} de plus que le vôtre",
  "{x} nel periodo": "{x} sur la période",
- "€ Euro": "€ Euro"
+ "€ Euro": "€ Euro",
+ "Ricevi anche le versioni beta": "Recevoir aussi les versions bêta",
+ "Le beta arrivano prima, con le novità ancora in prova. Se la togli, ti propongo solo le versioni stabili.": "Les bêtas arrivent en premier, avec des nouveautés encore en test. Décochez pour ne recevoir que les versions stables."
 }

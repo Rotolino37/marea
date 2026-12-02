@@ -534,7 +534,6 @@
  "simbolo non trovato": "symbol not found",
  "tempo scaduto": "timed out",
  "totale {x}": "total {x}",
- "tutorial v{v}": "tour v{v}",
  "ultimo scambio {x}": "last trade {x}",
  "usa il valore del portafoglio": "use the portfolio value",
  "{a} collegato a {b}.": "{a} linked to {b}.",
@@ -560,5 +559,7 @@
  "{x} in meno del tuo": "{x} less than yours",
  "{x} in più del tuo": "{x} more than yours",
  "{x} nel periodo": "{x} over the period",
- "€ Euro": "€ Euro"
+ "€ Euro": "€ Euro",
+ "Ricevi anche le versioni beta": "Also get beta versions",
+ "Le beta arrivano prima, con le novità ancora in prova. Se la togli, ti propongo solo le versioni stabili.": "Betas arrive first, with new features still being tested. Turn this off to be offered stable versions only."
 }

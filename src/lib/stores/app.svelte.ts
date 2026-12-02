@@ -12,7 +12,6 @@ export type Route =
   | { name: 'overview' } | { name: 'asset'; key: string } | { name: 'movements' } | { name: 'instruments' }
   | { name: 'import' } | { name: 'report' } | { name: 'plan' };
 
-export const TOUR_VERSION = 2; // aumentare solo se l'interfaccia cambia in modo sostanziale
 export const APP_REPO = 'Rotolino37/marea';
 
 export interface UpdateInfo { version: string; url: string; notes: string; asset: string | null }
@@ -59,6 +58,8 @@ class AppState {
 
   get displayCurrency(): 'EUR' | 'USD' { return this.settings.display_currency === 'USD' ? 'USD' : 'EUR'; }
   get taxRate(): number { const v = parseFloat(this.settings.tax_rate); return Number.isFinite(v) ? v : 26; }
+  /** Aggiornamenti beta: scelta dell'utente; se non l'ha mai fatta, attivi solo se usa già una beta. */
+  get betaUpdates(): boolean { const v = this.settings.beta_updates; return v === '1' || (v !== '0' && isPrerelease(this.version)); }
   get preferExchange(): boolean { return this.settings.prefer_exchange !== '0'; }
   get demo(): boolean { return demoMode(); }
 
@@ -109,7 +110,8 @@ class AppState {
         try { const { getVersion } = await import('@tauri-apps/api/app'); this.version = await getVersion(); } catch { /* */ }
       }
       this.ready = true;
-      if ((+this.settings.tour_version || 0) < TOUR_VERSION) this.tourOpen = true;
+      // il tutorial compare una sola volta in assoluto, anche dopo gli aggiornamenti
+      if (!this.settings.tour_version) this.tourOpen = true;
       await this.refreshMarket(false, true);
       setInterval(() => { if (!document.hidden) this.refreshMarket(false); }, 20_000);
       document.addEventListener('visibilitychange', () => { if (!document.hidden) this.refreshMarket(false); });
@@ -233,7 +235,7 @@ class AppState {
       // anche le beta (prerelease): /releases/latest le esclude, quindi leggo l'elenco
       type Rel = { tag_name: string; html_url: string; body?: string; draft: boolean; prerelease: boolean; assets?: { name: string; browser_download_url: string }[] };
       const list = await getJson<Rel[]>(`https://api.github.com/repos/${APP_REPO}/releases?per_page=20`);
-      const stableOnly = !isPrerelease(this.version) && this.settings.beta_updates === '0';
+      const stableOnly = !this.betaUpdates;
       const r = list.filter((x) => !x.draft && (!stableOnly || !x.prerelease)).sort((a, b) => compareVersions(b.tag_name, a.tag_name))[0];
       if (!r) { if (manual) this.toast(t('Hai già l’ultima versione ({v}).', { v: this.version }), 'ok'); return 'latest'; }
       const v = r.tag_name.replace(/^v/, '');

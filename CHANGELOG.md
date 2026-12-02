@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+- The guided tour appears only once, never again after updates.
+- Settings: choose whether to receive beta versions.
+
 ## [2026.12.1-beta.2] - 2026-12-02
 
 - Automatic recognition of securities: each name in the statement is looked up by ISIN and name and checked against your purchase prices on every candidate exchange; confirm one or all.
