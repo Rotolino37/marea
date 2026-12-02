@@ -1,7 +1,8 @@
 // Stato globale dell'app (Svelte 5, rune).
 import { computePortfolio, fxSymbol, type MarketData, type PortfolioResult, type Series, valueAt } from '../core/engine';
 import type { Account, AliasLink, ImportRecord, Instrument, Quote, Tx } from '../core/types';
-import { isTauri, openDb, type Db } from '../data/db';
+import { isTauri, openDb, useDb, type Db } from '../data/db';
+import type { VaultHeader } from '../data/vault';
 import { linkAlias, loadAll, loadSplits, setSetting, type Profile } from '../data/repo';
 import type { Suggestion } from '../market/recognize';
 import { t } from '../i18n/index.svelte';
@@ -13,6 +14,8 @@ export type Route =
   | { name: 'import' } | { name: 'report' } | { name: 'plan' };
 
 export const APP_REPO = 'Rotolino37/marea';
+/** Repository pubblico con installer e note: l'app controlla gli aggiornamenti da qui (il codice resta privato). */
+export const RELEASES_REPO = 'Rotolino37/marea-releases';
 
 export interface UpdateInfo { version: string; url: string; notes: string; asset: string | null }
 
@@ -29,6 +32,9 @@ function parseHash(): Route {
 class AppState {
   db: Db | null = null;
   ready = $state(false);
+  locked = $state(false);
+  vault = $state<VaultHeader | null>(null);
+  get protected(): boolean { return !!this.vault; }
   fatal = $state<string | null>(null);
   accounts = $state<Account[]>([]);
   tx = $state<Tx[]>([]);
@@ -53,7 +59,7 @@ class AppState {
   settingsOpen = $state(false);
   update = $state<UpdateInfo | null>(null);
   updateOpen = $state(false);
-  version = $state('2026.12.1-beta.2');
+  version = $state('2026.12.1-beta.3');
   clock = $state(Date.now());
 
   get displayCurrency(): 'EUR' | 'USD' { return this.settings.display_currency === 'USD' ? 'USD' : 'EUR'; }
@@ -100,6 +106,34 @@ class AppState {
 
   async init() {
     try {
+      if (isTauri()) {
+        const v = await import('../data/vault');
+        if (await v.vaultExists()) { this.vault = await v.readHeader(); this.locked = true; return; }
+      }
+      await this.start();
+    } catch (e) {
+      this.fatal = (e as Error).message || String(e);
+    }
+  }
+
+  /** Chiave dati ottenuta dalla schermata di sblocco: apre l'archivio cifrato e avvia l'app. */
+  async unlock(dek: Uint8Array) {
+    const v = await import('../data/vault');
+    const db = await v.openVaultDb(dek, this.vault!);
+    useDb(db);
+    this.locked = false;
+    try { await this.start(); } catch (e) { this.fatal = (e as Error).message || String(e); }
+  }
+
+  /** Salva e richiude l'archivio: torna la schermata di sblocco. */
+  async lock() {
+    if (!this.protected) return;
+    await this.db?.persist?.();
+    location.reload();
+  }
+
+  private async start() {
+    {
       this.db = await openDb();
       if (this.demo) {
         const { seedDemo } = await import('../market/seed');
@@ -117,8 +151,39 @@ class AppState {
       document.addEventListener('visibilitychange', () => { if (!document.hidden) this.refreshMarket(false); });
       this.checkUpdate();
       setInterval(() => this.checkUpdate(), 6 * 3600_000);
+      this.autoBackup();
+      this.watchIdle();
+    }
+  }
+
+  /** Blocco automatico dopo un periodo di inattività (solo con l'archivio cifrato). */
+  private watchIdle() {
+    let last = Date.now();
+    const bump = () => { last = Date.now(); };
+    for (const ev of ['pointermove', 'keydown', 'wheel', 'pointerdown']) window.addEventListener(ev, bump, { passive: true });
+    setInterval(() => {
+      const min = +this.settings.lock_after || 0;
+      if (this.protected && min > 0 && Date.now() - last > min * 60_000) this.lock();
+    }, 15_000);
+  }
+
+  /** Copia automatica nella cartella scelta, se è il momento. */
+  async autoBackup(force = false): Promise<string | null> {
+    const dest = this.settings.backup_dir;
+    if (!isTauri() || !dest) return null;
+    const every = { start: 0, day: 864e5, week: 7 * 864e5 }[this.settings.backup_every as 'start' | 'day' | 'week'] ?? 864e5;
+    const last = Date.parse(this.settings.backup_last || '') || 0;
+    if (!force && Date.now() - last < every) return null;
+    try {
+      await this.db?.persist?.();
+      const { invoke } = await import('@tauri-apps/api/core');
+      const p = await invoke<string>('backup_to', { dest, keep: +this.settings.backup_keep || 10 });
+      await this.saveSetting('backup_last', new Date().toISOString());
+      if (force) this.toast(t('Copia salvata in {p}', { p }), 'ok');
+      return p;
     } catch (e) {
-      this.fatal = (e as Error).message || String(e);
+      this.toast(t('Copia automatica non riuscita: {e}', { e: String(e) }), 'bad');
+      return null;
     }
   }
 
@@ -179,9 +244,41 @@ class AppState {
       const bad = open.filter((i) => quotes[i.symbol]?.source === 'cache');
       this.marketError = bad.length && bad.length === open.length ? quotes[bad[0].symbol]?.error || t('rete non raggiungibile') : null;
       this.lastUpdate = Date.now();
+      this.checkAlerts().catch(() => {});
     } finally {
       this.marketBusy = false;
     }
+  }
+
+  /** Avvisi di Windows: soglie di prezzo, forte variazione del giorno, promemoria del versamento. Ognuno al massimo una volta al giorno. */
+  async checkAlerts() {
+    if (!isTauri() || this.settings.alerts_on !== '1') return;
+    type A = { symbol: string; op: 'above' | 'below'; price: number };
+    let list: A[] = [], fired: Record<string, string> = {};
+    try { list = JSON.parse(this.settings.alerts || '[]'); fired = JSON.parse(this.settings.alerts_fired || '{}'); } catch { /* */ }
+    const day = new Date().toISOString().slice(0, 10);
+    const out: [string, string, string][] = [];
+    for (const a of list) {
+      const q = this.quotes[a.symbol];
+      if (!q?.price) continue;
+      const hit = a.op === 'above' ? q.price >= a.price : q.price <= a.price;
+      const id = `p:${a.symbol}:${a.op}:${a.price}`;
+      if (hit && fired[id] !== day) out.push([id, a.op === 'above' ? t('{s} ha superato {p}', { s: a.symbol, p: String(a.price) }) : t('{s} è sceso sotto {p}', { s: a.symbol, p: String(a.price) }), t('Prezzo attuale: {p}', { p: q.price.toFixed(2) })]);
+    }
+    const move = +this.settings.alert_move || 0;
+    const r = this.result;
+    if (move > 0 && Math.abs(r.dayPct) >= move && fired['move'] !== day)
+      out.push(['move', t('Portafoglio {x} oggi', { x: (r.dayPct > 0 ? '+' : '') + r.dayPct.toFixed(2) + '%' }), t('Variazione oltre la soglia del {x}%', { x: String(move) })]);
+    const pacDay = +this.settings.alert_pac_day || 0;
+    if (pacDay > 0 && new Date().getDate() === pacDay && fired['pac'] !== day)
+      out.push(['pac', t('Promemoria: è il giorno del versamento'), t('Apri Marea e usa “Investi un importo” per sapere quanto comprare.')]);
+    if (!out.length) return;
+    const n = await import('@tauri-apps/plugin-notification');
+    let ok = await n.isPermissionGranted();
+    if (!ok) ok = (await n.requestPermission()) === 'granted';
+    if (!ok) return;
+    for (const [id, title, body] of out) { n.sendNotification({ title, body }); fired[id] = day; }
+    await this.saveSetting('alerts_fired', JSON.stringify(fired));
   }
 
   /** Titoli con operazioni ma senza collegamento a una borsa. */
@@ -234,7 +331,7 @@ class AppState {
       const { getJson } = await import('../market/http');
       // anche le beta (prerelease): /releases/latest le esclude, quindi leggo l'elenco
       type Rel = { tag_name: string; html_url: string; body?: string; draft: boolean; prerelease: boolean; assets?: { name: string; browser_download_url: string }[] };
-      const list = await getJson<Rel[]>(`https://api.github.com/repos/${APP_REPO}/releases?per_page=20`);
+      const list = await getJson<Rel[]>(`https://api.github.com/repos/${RELEASES_REPO}/releases?per_page=20`);
       const stableOnly = !this.betaUpdates;
       const r = list.filter((x) => !x.draft && (!stableOnly || !x.prerelease)).sort((a, b) => compareVersions(b.tag_name, a.tag_name))[0];
       if (!r) { if (manual) this.toast(t('Hai già l’ultima versione ({v}).', { v: this.version }), 'ok'); return 'latest'; }

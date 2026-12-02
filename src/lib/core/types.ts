@@ -46,6 +46,7 @@ export interface Instrument {
   id: number; symbol: string; name: string | null; isin: string | null; exchange: string | null;
   mic: string | null; currency: string | null; fund_currency: string | null; type: string | null;
   manual_price: number | null; manual_ts: string | null;
+  ter?: number | null;
 }
 
 export interface AliasLink { alias: string; instrument_id: number | null; confirmed: number }

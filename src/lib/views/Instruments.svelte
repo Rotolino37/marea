@@ -1,11 +1,12 @@
 <script lang="ts">
   import Suggestions from '../ui/Suggestions.svelte';
+  import { terOf } from '../core/costs';
   const kindLabel = (ty: string) => (/azion|equity|stock/i.test(ty) ? t('Azione') : /etf/i.test(ty) ? 'ETF' : ty);
   import { t, tk } from '../i18n/index.svelte';
   import { app } from '../stores/app.svelte';
   import { dateTimeIt, money, qty } from '../core/format';
   import { exchangeOfSymbol } from '../core/markets';
-  import { unlinkAlias, updateInstrument } from '../data/repo';
+  import { setTer, unlinkAlias, updateInstrument } from '../data/repo';
   import Icon from '../ui/Icon.svelte';
   import LinkDialog from '../ui/LinkDialog.svelte';
 
@@ -52,7 +53,7 @@
       <div class="card-b muted">{t("Nessun acquisto o vendita importato.")} <a href="#/import">{t("Importa un estratto conto")}</a></div>
     {:else}
       <div class="tbl-wrap"><table class="tbl">
-        <thead><tr><th>{t("Nome nell'estratto conto")}</th><th class="n">{t("Operazioni")}</th><th class="n">{t("Quantità")}</th><th>{t("Collegato a")}</th><th><span class="sr">{t("Azioni")}</span></th></tr></thead>
+        <thead><tr><th>{t("Nome nell'estratto conto")}</th><th class="n">{t("Operazioni")}</th><th class="n">{t("Quantità")}</th><th>{t("Collegato a")}</th><th class="n" title={t("Costo annuo del fondo, dal KID")}>{t("TER %")}</th><th><span class="sr">{t("Azioni")}</span></th></tr></thead>
         <tbody>
           {#each rows as r (r.alias)}
             {@const ex = r.inst ? exchangeOfSymbol(r.inst.symbol) : null}
@@ -65,6 +66,9 @@
                 {:else if Math.abs(r.s.qty) < 1e-6}<span class="tag">{t("Posizione chiusa")}</span>
                 {:else}<span class="tag warn">{t("Da collegare")}</span>{/if}
               </td>
+              <td class="n">{#if r.inst}<input class="ter" type="number" min="0" max="5" step="0.01" aria-label={t('TER di {x}', { x: r.alias })}
+                  value={r.inst.ter ?? ''} placeholder={terOf(r.inst) != null ? String(terOf(r.inst)) : '–'}
+                  onchange={async (e) => { const v = e.currentTarget.value.trim(); await setTer(app.db!, r.inst!.id, v === '' ? null : +v.replace(',', '.')); await app.reload(); }} />{/if}</td>
               <td class="n">
                 <button class="btn sm" onclick={() => { target = { alias: r.alias, isin: r.s.isin }; linkOpen = true; }}>{r.inst ? t('Cambia') : t('Collega')}</button>
                 {#if r.inst}<button class="icon-btn" title={t("Scollega")} aria-label={t('Scollega {x}', { x: r.alias })} onclick={async () => { await unlinkAlias(app.db!, r.alias); await app.reload(); }}><Icon name="x" size={15} /></button>{/if}
@@ -102,6 +106,7 @@
 <LinkDialog bind:open={linkOpen} alias={target.alias} isin={target.isin} exchangeCode={app.tx.find((t) => t.alias === target.alias && t.exchange)?.exchange ?? null} />
 
 <style>
+  .ter { width: 76px; text-align: right; min-height: 30px; }
   .kind { margin-left: 8px; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 99px; background: var(--surface-2); border: 1px solid var(--line); color: var(--text-2); vertical-align: 1px; }
   .page { margin-bottom: 20px; } .page p { margin-top: 4px; font-size: 13.5px; max-width: 80ch; }
   .stack { display: grid; gap: 18px; }

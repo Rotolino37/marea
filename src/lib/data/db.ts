@@ -3,6 +3,7 @@ export interface Db {
   execute(sql: string, params?: unknown[]): Promise<{ lastInsertId?: number; rowsAffected: number }>;
   select<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<T[]>;
   persist?(): Promise<void>;
+  close?(): Promise<void>;
 }
 
 export const isTauri = () => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
@@ -25,6 +26,8 @@ export const MIGRATIONS: string[] = [
    CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);`,
   // 2: frazionamenti azionari (split) per correggere le quantità
   `CREATE TABLE IF NOT EXISTS splits(symbol TEXT NOT NULL, date TEXT NOT NULL, ratio REAL NOT NULL, PRIMARY KEY(symbol, date));`,
+  // 3: costo annuo del fondo (TER, %)
+  `ALTER TABLE instruments ADD COLUMN ter REAL;`,
 ];
 
 export async function migrate(db: Db, beforeMigrate?: (from: number, to: number) => Promise<void>): Promise<void> {
@@ -38,6 +41,9 @@ export async function migrate(db: Db, beforeMigrate?: (from: number, to: number)
 }
 
 let current: Db | null = null;
+
+/** Database già aperto altrove (archivio cifrato sbloccato). */
+export function useDb(db: Db) { current = db; }
 
 export async function openDb(): Promise<Db> {
   if (current) return current;

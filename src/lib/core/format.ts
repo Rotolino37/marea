@@ -1,4 +1,5 @@
 import { i18n } from '../i18n/index.svelte';
+import { privacy } from './privacy.svelte';
 
 const cache = new Map<string, Intl.NumberFormat>();
 function nf(key: string, mk: () => Intl.NumberFormat) { let f = cache.get(key); if (!f) { f = mk(); cache.set(key, f); } return f; }
@@ -18,6 +19,7 @@ export function money(v: number | null | undefined, cur = 'EUR', d = 2, sign = f
   let c = (cur || 'EUR').toUpperCase();
   if (!/^[A-Z]{3}$/.test(c)) c = 'EUR';
   const f = nf(`m|${loc()}|${c}|${d}|${sign}`, () => new Intl.NumberFormat(loc(), { style: 'currency', currency: c, currencyDisplay: 'narrowSymbol', minimumFractionDigits: d, maximumFractionDigits: d, signDisplay: sign ? 'exceptZero' : 'auto' }));
+  if (privacy.on) return f.format(0).replace(/[+−-]/g, '').replace(/0(?:[.,]0+)?/, '••••');
   return MINUS(f.format(v));
 }
 
@@ -28,6 +30,7 @@ export function pct(v: number | null | undefined, d = 2, sign = true): string {
 
 export function qty(v: number | null | undefined): string {
   if (v == null) return '–';
+  if (privacy.on) return '•••';
   return num(v, Math.abs(v % 1) > 1e-9 ? (Math.abs(v) < 10 ? 4 : 2) : 0);
 }
 
@@ -47,6 +50,7 @@ export const localeName = () => loc();
 
 /** Numero compatto per gli assi: 12.500 → 12,5k */
 export function compact(v: number): string {
+  if (privacy.on) return '•••';
   const a = Math.abs(v);
   if (a >= 1e6) return num(v / 1e6, a >= 1e7 ? 0 : 1) + ' M';
   if (a >= 1e4) return num(v / 1e3, a >= 1e5 ? 0 : 1) + 'k';

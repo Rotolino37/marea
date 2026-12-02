@@ -13,6 +13,8 @@
   import Import from './lib/views/Import.svelte';
   import Report from './lib/views/Report.svelte';
   import Plan from './lib/views/Plan.svelte';
+  import Lock from './lib/views/Lock.svelte';
+  import { privacy } from './lib/core/privacy.svelte';
   import Settings from './lib/views/Settings.svelte';
   import Tour from './lib/views/Tour.svelte';
   import UpdateDialog from './lib/views/UpdateDialog.svelte';
@@ -48,16 +50,30 @@
   }
   const unlinked = $derived(app.result.positions.filter((p) => p.priceState === 'unmapped').length);
 
+  // archivio cifrato: salva prima di chiudere la finestra
+  $effect(() => {
+    if (!isTauri() || !app.protected || app.locked) return;
+    let un: (() => void) | undefined;
+    import('@tauri-apps/api/window').then(async ({ getCurrentWindow }) => {
+      const w = getCurrentWindow();
+      un = await w.onCloseRequested(async (e) => { e.preventDefault(); try { await app.db?.persist?.(); } finally { await w.destroy(); } });
+    });
+    return () => un?.();
+  });
+
   // connettore MCP: aggiorna la fotografia locale quando cambiano i dati (solo se attivo)
   let snapTimer = 0;
   $effect(() => {
-    if (!app.ready || !isTauri() || app.settings.mcp_enabled !== '1') return;
+    if (!app.ready || !isTauri() || app.protected || app.settings.mcp_enabled !== '1') return;
     const json = JSON.stringify(buildSnapshot(app.result, app.version, app.taxRate));
     clearTimeout(snapTimer);
     snapTimer = window.setTimeout(() => { import('@tauri-apps/api/core').then(({ invoke }) => invoke('write_mcp_snapshot', { json })).catch(() => {}); }, 1500);
   });
 </script>
 
+{#if app.locked}
+  <Lock />
+{:else}
 <div class="shell">
   <aside class="side noprint">
     <div class="brand"><Logo size={30} /><span>Marea</span></div>
@@ -80,11 +96,13 @@
         <div><b>{t(session.ex.short)}: {session.label.toLowerCase()}</b><span>{session.detail}</span></div>
       </div>
     {/if}
-    <div class="tools">
+    <div class="tools" style="--n:{app.protected ? 6 : 5}">
       <button class="icon-btn" onclick={() => app.refreshMarket(true)} aria-label={t("Aggiorna quotazioni")} title={t("Aggiorna quotazioni")}><span class="ico" class:spin={app.marketBusy}><Icon name="refresh" /></span></button>
       <button class="icon-btn" onclick={toggleTheme} aria-label={t("Cambia tema")} title={t("Cambia tema")}><Icon name={theme === 'dark' ? 'sun' : 'moon'} /></button>
+      <button class="icon-btn" onclick={() => privacy.toggle()} aria-label={privacy.on ? t("Mostra gli importi") : t("Nascondi gli importi")} title={privacy.on ? t("Mostra gli importi") : t("Nascondi gli importi")} aria-pressed={privacy.on}><Icon name={privacy.on ? 'eyeoff' : 'eye'} /></button>
       <button class="icon-btn" onclick={() => (app.tourOpen = true)} aria-label={t("Rivedi il tutorial")} title={t("Rivedi il tutorial")}><Icon name="help" /></button>
       <button class="icon-btn" onclick={() => (app.settingsOpen = true)} aria-label={t("Impostazioni")} title={t("Impostazioni")} data-tour="settings"><Icon name="gear" /></button>
+      {#if app.protected}<button class="icon-btn" onclick={() => app.lock()} aria-label={t("Blocca Marea")} title={t("Blocca Marea")}><Icon name="lock" /></button>{/if}
     </div>
   </aside>
 
@@ -108,6 +126,7 @@
     {/if}
   </main>
 </div>
+{/if}
 
 {#if app.ready}
   <Settings />
@@ -138,7 +157,7 @@
   .dot.pre { background: var(--warn); }
   @keyframes pulse { 0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--gain-line) 50%, transparent); } 70%, 100% { box-shadow: 0 0 0 7px transparent; } }
   .update { display: flex; align-items: center; gap: 8px; border: 1px solid var(--accent); background: var(--accent-soft); color: var(--accent-2); border-radius: 10px; padding: 9px 10px; font-size: 12.5px; font-weight: 600; margin-bottom: 8px; text-align: left; }
-  .tools { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); justify-items: center; align-items: center; border-top: 1px solid var(--line); padding: 10px 0 0; }
+  .tools { display: grid; grid-template-columns: repeat(var(--n, 5), minmax(0, 1fr)); justify-items: center; align-items: center; border-top: 1px solid var(--line); padding: 10px 0 0; }
   .session > div { min-width: 0; }
   .ico { display: grid; place-items: center; }
   .spin { animation: spin 0.9s linear infinite; }

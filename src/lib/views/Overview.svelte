@@ -2,7 +2,7 @@
   import { t, tk } from '../i18n/index.svelte';
   import { app } from '../stores/app.svelte';
   import { dateIt, money, num, pct, qty, timeIt, tone } from '../core/format';
-  import { exchangeOfSymbol } from '../core/markets';
+  import { exchangeOfSymbol, sessionState } from '../core/markets';
   import type { SeriesPoint } from '../core/engine';
   import Icon from '../ui/Icon.svelte';
   import PortfolioChart from '../ui/PortfolioChart.svelte';
@@ -10,6 +10,11 @@
   import Breakdown from '../ui/Breakdown.svelte';
   import Composition from '../ui/Composition.svelte';
   import Benchmarks from '../ui/Benchmarks.svelte';
+  import Invest from './Invest.svelte';
+  import Returns from '../ui/Returns.svelte';
+  import TaxBag from '../ui/TaxBag.svelte';
+  import FireProgress from '../ui/FireProgress.svelte';
+  let investOpen = $state(false);
 
   const RANGES = [['1M', 31], ['3M', 92], ['6M', 183], ['YTD', -1], ['1A', 366], ['MAX', 0]] as const;
   let range = $state<string>('MAX');
@@ -36,6 +41,18 @@
 
   const spark = (sym: string | null) => (sym ? (app.history[sym] || []).slice(-60).map((x) => x[1]) : []);
   const D = (v: number) => app.disp(v);
+  /** Orario dell'ultimo scambio; "vecchio" se a borsa aperta è passata più di mezz'ora. */
+  function lastTrade(sym: string | null) {
+    const q = sym ? app.quotes[sym] : null;
+    if (!q?.time) return null;
+    const d = new Date(q.time * 1000), today = new Date();
+    const sameDay = d.toDateString() === today.toDateString();
+    const label = sameDay ? timeIt(q.time) : dateIt(d.toISOString().slice(0, 10));
+    const ex = exchangeOfSymbol(sym!);
+    void app.clock;
+    const open = ex ? sessionState(ex, new Date(app.clock)).state === 'open' : false;
+    return { label, old: open && Date.now() - d.getTime() > 30 * 60_000 };
+  }
   const updated = $derived(app.lastUpdate ? timeIt(app.lastUpdate / 1000) : '');
   const STATE: Record<string, [string, string]> = { stale: ['warn', tk('Ultimo prezzo salvato')], manual: ['acc', tk('Prezzo manuale')], unmapped: ['warn', tk('Da collegare')], missing: ['warn', tk('Prezzo assente')] };
 </script>
@@ -54,6 +71,7 @@
           {#each app.accounts as a}<option value={String(a.id)}>{a.name}</option>{/each}
         </select>
       {/if}
+      {#if r.positions.length}<button class="btn primary" onclick={() => (investOpen = true)}><Icon name="wallet" size={15} />{t("Investi un importo")}</button>{/if}
       <div class="seg" role="group" aria-label={t("Valuta")}>
         {#each ['EUR', 'USD'] as c}<button aria-pressed={cur === c} onclick={() => app.saveSetting('display_currency', c)}>{c === 'EUR' ? t('€ Euro') : t('$ Dollaro')}</button>{/each}
       </div>
@@ -111,6 +129,8 @@
       </div>
     </section>
 
+    <FireProgress result={r} />
+
     <section class="card" data-tour="positions">
       <div class="card-h"><h2>{t("Posizioni")}</h2><span class="hint">{t("Clicca un titolo per la scheda completa")}</span></div>
       {#if !r.positions.length}
@@ -128,7 +148,7 @@
                 </td>
                 <td class="n num">{qty(p.qty)}</td>
                 <td class="n num">{money(D(p.avg), cur)}</td>
-                <td class="n num">{money(D(p.price), cur)}</td>
+                <td class="n num">{money(D(p.price), cur)}{#if lastTrade(p.symbol)}{@const lt = lastTrade(p.symbol)!}<span class="sub" class:warnt={lt.old} title={lt.old ? t('Ultimo scambio alle {x}: sui titoli poco scambiati la banca può valorizzare a un prezzo diverso (denaro del market maker).', { x: lt.label }) : t('Orario dell’ultimo scambio')}>{lt.label}</span>{/if}</td>
                 <td class="n num {tone(p.dayPct)}">{p.dayPct == null ? '–' : pct(p.dayPct)}</td>
                 <td class="n num">{money(D(p.value), cur)}</td>
                 <td class="n num {tone(p.gain)}"><b>{money(D(p.gain), cur, 2, true)}</b><span class="sub {tone(p.gain)}">{pct(p.gainPct)}</span></td>
@@ -143,10 +163,14 @@
 
     <section class="card comp"><Composition result={r} /></section>
     <section class="card comp"><div class="card-h"><h2>{t("Dettaglio del risultato")}</h2></div><div class="card-b"><Breakdown result={r} /></div></section>
+    <section class="card"><Returns result={r} /></section>
+    <TaxBag result={r} />
 
     <Benchmarks result={r} />
   </div>
 {/if}
+
+<Invest bind:open={investOpen} />
 
 <style>
   .page { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 20px; flex-wrap: wrap; }
@@ -179,4 +203,5 @@
   .empty p { max-width: 52ch; }
   .ico { width: 54px; height: 54px; border-radius: 14px; background: var(--accent-soft); color: var(--accent-2); display: grid; place-items: center; margin-bottom: 4px; }
   @media (max-width: 1100px) { .legend { grid-template-columns: 1fr 1fr; } .legend > div:nth-child(3) { border-left: 0; } .legend > div:nth-child(n + 3) { border-top: 1px solid var(--line); } .grid2 { grid-template-columns: 1fr; } }
+  .warnt { color: var(--warn) !important; }
 </style>
