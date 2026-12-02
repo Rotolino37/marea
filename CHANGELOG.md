@@ -4,6 +4,7 @@
 
 - The guided tour appears only once, never again after updates.
 - Settings: choose whether to receive beta versions.
+- Plan: assumption fields stay aligned when a label wraps; refresh icon centred in the sidebar.
 
 ## [2026.12.1-beta.2] - 2026-12-02
 

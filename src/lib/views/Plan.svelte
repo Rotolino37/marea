@@ -314,12 +314,16 @@
   .in input { border: 0; background: transparent; min-width: 0; width: 100%; flex: 1; outline: none; box-shadow: none; font-variant-numeric: tabular-nums; }
   .in i { font-style: normal; color: var(--text-3); padding: 0 10px 0 2px; font-size: 13px; }
   .in.ro { background: var(--surface-2); padding-left: 10px; justify-content: space-between; }
+  .in.ro b { font-weight: 400; }
   .hint2 { font-size: 11.5px; }
   .f2 { display: grid; gap: 3px; }
   .auto { font-size: 11.5px; color: var(--accent); display: inline-flex; gap: 4px; align-items: center; }
   .lnk { border: 0; background: none; padding: 0; color: var(--accent); font-size: 11.5px; text-align: left; cursor: pointer; }
   .pair { display: grid; grid-template-columns: 1fr 1.3fr auto; gap: 8px; align-items: end; }
-  .tri { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; align-items: start; }
+  /* tre campi per riga: etichette, campi e note allineati anche se un'etichetta va a capo */
+  .tri { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: auto auto auto; column-gap: 8px; row-gap: 5px; }
+  .tri > .f { grid-row: span 3; grid-template-rows: subgrid; }
+  .tri > .f > .label { align-self: end; line-height: 1.25; }
   .icon-btn { border: 0; background: transparent; color: var(--text-3); width: 32px; height: 36px; border-radius: var(--r-sm); display: grid; place-items: center; }
   .icon-btn:hover { background: var(--surface-2); color: var(--text); }
   .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }

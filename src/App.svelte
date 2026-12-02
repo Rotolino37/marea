@@ -81,7 +81,7 @@
       </div>
     {/if}
     <div class="tools">
-      <button class="icon-btn" onclick={() => app.refreshMarket(true)} aria-label={t("Aggiorna quotazioni")} title={t("Aggiorna quotazioni")}><span class:spin={app.marketBusy}><Icon name="refresh" /></span></button>
+      <button class="icon-btn" onclick={() => app.refreshMarket(true)} aria-label={t("Aggiorna quotazioni")} title={t("Aggiorna quotazioni")}><span class="ico" class:spin={app.marketBusy}><Icon name="refresh" /></span></button>
       <button class="icon-btn" onclick={toggleTheme} aria-label={t("Cambia tema")} title={t("Cambia tema")}><Icon name={theme === 'dark' ? 'sun' : 'moon'} /></button>
       <button class="icon-btn" onclick={() => (app.tourOpen = true)} aria-label={t("Rivedi il tutorial")} title={t("Rivedi il tutorial")}><Icon name="help" /></button>
       <button class="icon-btn" onclick={() => (app.settingsOpen = true)} aria-label={t("Impostazioni")} title={t("Impostazioni")} data-tour="settings"><Icon name="gear" /></button>
@@ -140,7 +140,8 @@
   .update { display: flex; align-items: center; gap: 8px; border: 1px solid var(--accent); background: var(--accent-soft); color: var(--accent-2); border-radius: 10px; padding: 9px 10px; font-size: 12.5px; font-weight: 600; margin-bottom: 8px; text-align: left; }
   .tools { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); justify-items: center; align-items: center; border-top: 1px solid var(--line); padding: 10px 0 0; }
   .session > div { min-width: 0; }
-  .spin { display: inline-grid; animation: spin 0.9s linear infinite; }
+  .ico { display: grid; place-items: center; }
+  .spin { animation: spin 0.9s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
   main { overflow-y: auto; min-width: 0; outline: none; }
   .view { max-width: 1240px; margin: 0 auto; padding: 28px 32px 64px; animation: fade 0.25s ease; }
