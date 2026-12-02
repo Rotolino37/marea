@@ -128,3 +128,15 @@ describe('orari di mercato', () => {
     expect(sessionState(us, new Date('2026-12-02T14:00:00Z')).state).toBe('pre');
   });
 });
+
+import { compareVersions, newerVersion } from '../src/lib/core/version';
+describe('versioni', () => {
+  it('beta prima della stabile, in ordine', () => {
+    expect(newerVersion('2026.12.1-beta.2', '2026.12.1-beta.1')).toBe(true);
+    expect(newerVersion('2026.12.1', '2026.12.1-beta.9')).toBe(true);
+    expect(newerVersion('2026.12.1-beta.1', '2026.12.1')).toBe(false);
+    expect(newerVersion('2027.1.1-beta.1', '2026.12.3')).toBe(true);
+    expect(newerVersion('v2026.12.10', '2026.12.9')).toBe(true);
+    expect(compareVersions('2026.12.1-beta.1', 'v2026.12.1-beta.1')).toBe(0);
+  });
+});

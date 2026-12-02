@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Rotolino37/marea/releases/latest">Download for Windows</a> ·
+  <a href="https://github.com/Rotolino37/marea/releases">Download for Windows</a> ·
   <a href="#features">Features</a> ·
   <a href="#supported-banks-and-brokers">Supported banks</a> ·
   <a href="#development">Development</a>
@@ -89,7 +89,7 @@ Excel 97-2003 binary files (.xls) are not read directly: open them in Excel or L
 
 ## Install
 
-1. Download `Marea_x.y.z_x64-setup.exe` from the [latest release](https://github.com/Rotolino37/marea/releases/latest).
+1. Download `Marea_<version>_x64-setup.exe` from [Releases](https://github.com/Rotolino37/marea/releases). Versions follow the release date (`2026.12.1`); betas are marked as pre-releases.
 2. Run it. The installer works per user and does not need administrator rights.
 3. The installer is not code-signed yet, so Windows SmartScreen may show "Windows protected your PC". Choose **More info**, then **Run anyway**. Signing is planned.
 
@@ -125,7 +125,7 @@ src-tauri         window, plugins, backup and update commands
 
 Translations: write user-facing text in Italian inside `t('…')` or `tk('…')` and add the phrase to `src/lib/i18n/{en,fr,de,es}.json`. `npm test` fails if any phrase is missing or a placeholder differs.
 
-Releases: bump the version in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, add a section to `CHANGELOG.md`, then push a `vX.Y.Z` tag. The release workflow builds the Windows installer and publishes it; installed copies pick it up through the update check. The repository must be public for installed copies to see new releases.
+Releases: versions are `YYYY.M.N`, betas `YYYY.M.N-beta.K`. Bump the version in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, add a section to `CHANGELOG.md`, then push a `vX.Y.Z` tag. The release workflow builds the Windows installer and publishes it; installed copies pick it up through the update check. The repository must be public for installed copies to see new releases.
 
 ## Roadmap
 

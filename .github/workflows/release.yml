@@ -1,5 +1,6 @@
 name: Release
 
+# Versioni: AAAA.M.N, beta come AAAA.M.N-beta.K (pubblicate come prerelease).
 # Pubblica una versione: aggiorna "version" in package.json, src-tauri/tauri.conf.json e src-tauri/Cargo.toml,
 # aggiungi la sezione in CHANGELOG.md, poi:  git tag v0.1.0 && git push origin v0.1.0
 on:
@@ -27,6 +28,9 @@ jobs:
         shell: bash
         run: |
           v="${GITHUB_REF_NAME#v}"
+          # titolo leggibile: v2026.12.1-beta.1 -> Marea v2026.12.1 - beta 1
+          title="Marea v$(echo "$v" | sed -E 's/-([a-z]+)\.([0-9]+)$/ - \1 \2/')"
+          echo "title=$title" >> "$GITHUB_OUTPUT"
           awk -v v="$v" '$0 ~ "^## \\[?"v"\\]?" {f=1; next} /^## / {f=0} f' CHANGELOG.md > notes.md
           [ -s notes.md ] || echo "Marea $v" > notes.md
           {
@@ -43,8 +47,8 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tagName: ${{ github.ref_name }}
-          releaseName: Marea ${{ github.ref_name }}
+          releaseName: ${{ steps.notes.outputs.title }}
           releaseBody: ${{ steps.notes.outputs.body }}
           releaseDraft: false
-          prerelease: false
+          prerelease: ${{ contains(github.ref_name, '-') }}
           args: --bundles nsis

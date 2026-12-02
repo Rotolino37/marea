@@ -4,6 +4,7 @@ import type { Account, AliasLink, ImportRecord, Instrument, Quote, Tx } from '..
 import { isTauri, openDb, type Db } from '../data/db';
 import { loadAll, setSetting, type Profile } from '../data/repo';
 import { t } from '../i18n/index.svelte';
+import { compareVersions, isPrerelease, newerVersion } from '../core/version';
 import { demoMode, getHistory, getQuote, invalidateQuotes } from '../market/service';
 
 export type Route =
@@ -49,7 +50,7 @@ class AppState {
   settingsOpen = $state(false);
   update = $state<UpdateInfo | null>(null);
   updateOpen = $state(false);
-  version = $state('0.1.0');
+  version = $state('2026.12.1-beta.1');
   clock = $state(Date.now());
 
   get displayCurrency(): 'EUR' | 'USD' { return this.settings.display_currency === 'USD' ? 'USD' : 'EUR'; }
@@ -180,7 +181,12 @@ class AppState {
     if (!isTauri()) { if (manual) this.toast(t('Il controllo degli aggiornamenti funziona nell’app desktop.')); return 'error'; }
     try {
       const { getJson } = await import('../market/http');
-      const r = await getJson<{ tag_name: string; html_url: string; body?: string; assets?: { name: string; browser_download_url: string }[] }>(`https://api.github.com/repos/${APP_REPO}/releases/latest`);
+      // anche le beta (prerelease): /releases/latest le esclude, quindi leggo l'elenco
+      type Rel = { tag_name: string; html_url: string; body?: string; draft: boolean; prerelease: boolean; assets?: { name: string; browser_download_url: string }[] };
+      const list = await getJson<Rel[]>(`https://api.github.com/repos/${APP_REPO}/releases?per_page=20`);
+      const stableOnly = !isPrerelease(this.version) && this.settings.beta_updates === '0';
+      const r = list.filter((x) => !x.draft && (!stableOnly || !x.prerelease)).sort((a, b) => compareVersions(b.tag_name, a.tag_name))[0];
+      if (!r) { if (manual) this.toast(t('Hai già l’ultima versione ({v}).', { v: this.version }), 'ok'); return 'latest'; }
       const v = r.tag_name.replace(/^v/, '');
       if (!newerVersion(v, this.version)) { if (manual) this.toast(t('Hai già l’ultima versione ({v}).', { v: this.version }), 'ok'); return 'latest'; }
       const ua = navigator.userAgent;
@@ -194,12 +200,6 @@ class AppState {
       return 'error';
     }
   }
-}
-
-export function newerVersion(a: string, b: string): boolean {
-  const x = a.split(/[.-]/).map((n) => parseInt(n) || 0), y = b.split(/[.-]/).map((n) => parseInt(n) || 0);
-  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
-  return false;
 }
 
 export const app = new AppState();

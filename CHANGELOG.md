@@ -1,8 +1,8 @@
 # Changelog
 
-## [0.1.0] - unreleased
+## [2026.12.1-beta.1] - 2026-12-02
 
-First public version.
+First beta.
 
 - Import bank and broker statements (Excel, CSV): Fineco, DEGIRO, Scalable Capital, Trade Republic, Revolut, Directa and any file with date, description and amount. Already imported transactions are skipped; ambiguous rows are confirmed by you and remembered.
 - Prices from the exchange of purchase (Borsa Italiana by ISIN) with Yahoo Finance as fallback, for every major market.
