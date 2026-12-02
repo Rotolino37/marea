@@ -1,18 +1,143 @@
-# Marea
+<p align="center">
+  <img src="assets/brand/marea-icon.svg" width="96" height="96" alt="Marea logo">
+</p>
 
-**Marea** is a desktop app for tracking your ETF and stock portfolio.
+<h1 align="center">Marea</h1>
 
-- **Import your bank statement.** Drop in an Excel or CSV export; Marea recognizes the columns and the buy/sell rows, and skips movements you have already imported.
-- **Live prices from the right exchange.** Link each holding by ISIN and ticker to the market where you bought it (Borsa Italiana, Xetra and more), with Yahoo Finance as a fallback.
-- **See what you actually earned.** Invested vs. current value, gain before and after tax, EUR/USD views, and line or candlestick charts for every ETF.
-- **Private by design.** Everything is stored in a local SQLite database. No account, no cloud.
+<p align="center">
+  <b>A local-first portfolio tracker for ETFs and stocks.</b><br>
+  Import your bank statement, link each holding to the exchange where you bought it,<br>
+  and see what you paid in, what it is worth and what you actually earned.
+</p>
 
-Windows first, macOS and Linux to follow.
+<p align="center">
+  <a href="https://github.com/Rotolino37/marea/releases">Download for Windows</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#supported-banks-and-brokers">Supported banks</a> ·
+  <a href="#development">Development</a>
+</p>
 
-## Status
+<p align="center">
+  <img src="docs/media/overview.png" alt="Marea overview: portfolio value against money paid in, with positions" width="900">
+</p>
 
-Early development. Nothing is released yet.
+## Why Marea
+
+Your broker shows a balance. Marea shows the whole story: every deposit, every purchase, the average cost of each position, the gain before and after tax, and how each ETF moved on the exchange where you hold it. Everything is computed on your computer from your own statements. There is no account to create, nothing is uploaded, and the database is a single file you own.
+
+<p align="center">
+  <img src="docs/media/demo.gif" alt="Marea in use: hovering the portfolio chart, opening a security, switching to candlesticks and to USD" width="900">
+</p>
+
+## Features
+
+**Import that asks instead of guessing**
+- Drop in the Excel or CSV export from your bank or broker. Marea finds the header row, maps the columns (Italian, English, German, French, Spanish and Dutch headers) and recognises buys, sells, dividends, interest, taxes, fees, deposits and withdrawals.
+- Import the full statement every time: each transaction gets a fingerprint, and those already in the database are skipped. Identical rows on the same day are kept apart.
+- Rows that are pending or cancelled are left out until they are final.
+- When a group of rows is ambiguous (a card payment, an unknown transaction type), Marea asks you once and remembers your answer for the next import of that format.
+- Every import can be undone.
+
+**Prices from the right exchange**
+- Each holding is linked to a listing: XD9U on Borsa Italiana, VWCE on Xetra, AAPL on Nasdaq. You choose the exchange where you bought it; Marea suggests listings by ISIN or name.
+- For Milan listings the last price comes from Borsa Italiana's public page for the ISIN, with Yahoo Finance as fallback. Every other market (Xetra, Frankfurt, London, Euronext, SIX, Madrid, US) uses Yahoo Finance. The source of each price is always shown.
+- Market status follows each exchange's own trading hours, time zone and holidays, so "open" means open.
+- Prices refresh every 20 seconds while the app is in front; daily history is cached in the local database and works offline.
+
+**See what you earned**
+- Portfolio value against money paid in, with the gap shaded green or red, deposits marked on the line and smooth curves that never overshoot the real values.
+- A gain-only view, ranges from one month to the full history, and every figure in euro or US dollar at each day's exchange rate.
+- Positions with average cost, today's move, weight and a 60-day sparkline; allocation; a breakdown of realised gains, dividends, interest, stamp duty, transaction tax and fees.
+- Estimated tax on unrealised gains (26% by default, configurable) and the resulting net gain.
+
+<p align="center">
+  <img src="docs/media/security.png" alt="Security page with candlestick chart, average price line and purchase markers" width="900">
+</p>
+
+**A full page for every security**
+- Area, line, candlestick and OHLC bar charts, periods from 1 day to max, intraday to monthly intervals, volume, and a crosshair readout.
+- Your average price as a line on the chart and each of your purchases and sales as a marker.
+- Trading currency versus fund currency: an ETF quoted in EUR on Borsa Italiana but denominated in USD shows both, and the chart can switch currency.
+- Returns over 1, 3 and 6 months, year to date, 1, 3 and 5 years, plus one bar per calendar year.
+
+**Made to be used every day**
+- A guided tour on first launch. It appears once, and again only after an update that changes the interface substantially. You can replay it from the help button.
+- Five languages: Italian, English, French, German and Spanish. Marea follows the Windows display language and falls back to English; you can override it in Settings.
+- Light and dark themes, a printable report (save as PDF from the print dialog), and keyboard navigation throughout.
+- Automatic update check: when a new version is published, Marea shows what changed and on Windows installs it with one click, then reopens.
+
+<p align="center">
+  <img src="docs/media/import.png" alt="Import review: an ambiguous group of rows waiting for confirmation" width="440">
+  <img src="docs/media/security-dark.png" alt="Security page in dark theme" width="440">
+</p>
+
+## Supported banks and brokers
+
+| Bank or broker | File | What is read |
+|---|---|---|
+| Fineco | Movements export (.xlsx) | Deposits, buys and sells with quantity from the description, dividends, interest, withholdings, stamp duty, Tobin tax, fees |
+| DEGIRO | Transactions (.csv) | Product, ISIN, reference exchange, quantity (negative for sales), price, costs, total in account currency |
+| Scalable Capital | Broker transactions (.csv) | Type, ISIN, shares, price, amount, fee, tax, status |
+| Trade Republic | Transaction export (.csv) | Category and type, ISIN, shares, price, amount, fee, tax |
+| Revolut | Investment account statement (.csv) | Ticker, type, quantity, price per share, total amount |
+| Directa | Movements (.csv) | Operation type, ISIN, quantity, amount |
+| Any other bank | .xlsx, .csv, HTML tables saved as .xls | Any file with a date, a description and an amount (or money in and out, or quantity and price) |
+
+Fineco is tested on a real export. The other formats are built from publicly documented samples: if your file is read incorrectly, Marea still lets you fix the columns and types before importing.
+
+Excel 97-2003 binary files (.xls) are not read directly: open them in Excel or LibreOffice and save as .xlsx or .csv. If your bank's format is not recognised as well as it should be, open an issue with an anonymised sample and it will be added.
+
+## Install
+
+1. Download `Marea_<version>_x64-setup.exe` from [Releases](https://github.com/Rotolino37/marea/releases). Versions follow the release date (`2026.12.1`); betas are marked as pre-releases.
+2. Run it. The installer works per user and does not need administrator rights.
+3. The installer is not code-signed yet, so Windows SmartScreen may show "Windows protected your PC". Choose **More info**, then **Run anyway**. Signing is planned.
+
+Windows 10 and 11 (x64). macOS and Linux builds will follow.
+
+## Your data
+
+- Everything lives in one SQLite file: `%APPDATA%\io.github.rotolino37.marea\marea.db` on Windows. Settings → Data opens the folder and saves a copy anywhere you like.
+- Before any database schema change, Marea copies the file to the `backups` folder next to it.
+- The only network requests go to the price sources (Yahoo Finance, Borsa Italiana) for the symbols you hold and to GitHub to check for a new version. No analytics, no telemetry.
+
+## Development
+
+Marea is built with [Tauri 2](https://tauri.app) (Rust shell, system WebView), [Svelte 5](https://svelte.dev) and TypeScript.
+
+```bash
+npm install
+npm run dev          # browser preview with sample data and simulated prices
+npm run tauri dev    # desktop app with live prices
+npm test             # import, calculation, market-hours and translation tests
+npm run check        # type checking
+npx tauri build      # installer in src-tauri/target/release/bundle
+```
+
+```
+src/lib/core      parsing, column detection, classification, cost-basis engine, exchange calendar
+src/lib/data      SQLite schema, versioned migrations, queries
+src/lib/market    price providers (Borsa Italiana, Yahoo Finance) and simulated data for the preview
+src/lib/views     screens
+src/lib/i18n      dictionaries (Italian phrases are the keys)
+src-tauri         window, plugins, backup and update commands
+```
+
+Translations: write user-facing text in Italian inside `t('…')` or `tk('…')` and add the phrase to `src/lib/i18n/{en,fr,de,es}.json`. `npm test` fails if any phrase is missing or a placeholder differs.
+
+Releases: versions are `YYYY.M.N`, betas `YYYY.M.N-beta.K`. Bump the version in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, add a section to `CHANGELOG.md`, then push a `vX.Y.Z` tag. The release workflow builds the Windows installer and publishes it; installed copies pick it up through the update check. The repository must be public for installed copies to see new releases.
+
+## Roadmap
+
+- macOS and Linux builds
+- Code signing for the Windows installer
+- More statement formats, including PDF statements
+- Price sources from more exchanges' own data feeds
+
+## Disclaimer
+
+Marea is a personal tracking tool, not financial or tax advice. Average cost and tax are estimates computed from the transactions you import; your broker's figures prevail.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE) © 2026 Marco Saggia. Interface font: [Inter](https://rsms.me/inter/) (SIL Open Font License).

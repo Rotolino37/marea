@@ -1,0 +1,6 @@
+date;time;status;reference;description;assetType;type;isin;shares;price;amount;fee;tax;currency
+2026-02-03;09:15:00;Executed;R1;Vanguard FTSE All-World;Security;Savings plan;IE00BK5BQT80;0,812;123,15;-100,00;0,00;0,00;EUR
+2026-02-01;12:00:00;Executed;R2;Deposit;Cash;Deposit;;;;500,00;0,00;0,00;EUR
+2026-02-10;14:20:00;Executed;R3;Vanguard FTSE All-World;Security;Sell;IE00BK5BQT80;0,5;125,00;62,01;0,99;0,00;EUR
+2026-02-12;08:00:00;Cancelled;R4;Vanguard FTSE All-World;Security;Buy;IE00BK5BQT80;1;124,00;-124,99;0,99;0,00;EUR
+2026-02-20;10:00:00;Executed;R5;Vanguard FTSE All-World;Security;Distribution;IE00BK5BQT80;;;1,23;0,00;0,00;EUR

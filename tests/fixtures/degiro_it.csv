@@ -1,0 +1,4 @@
+Data,Ora,Prodotto,Codice ISIN,Borsa di riferimento,Sede di esecuzione,Quantità,Quotazione,,Valore locale,,Valore,,Tasso di cambio,Costi di transazione,,Totale,,ID Ordine
+05-03-2026,10:12,XTRACKERS MSCI USA UCITS ETF 1C,IE00BJ0KDR00,MIL,MIL,5,"190,10",EUR,"-950,50",EUR,"-950,50",EUR,,"-2,00",EUR,"-952,50",EUR,a1b2
+06-03-2026,11:01,ISHARES CORE MSCI WORLD,IE00B4L5Y983,XET,XETR,-2,"101,20",EUR,"202,40",EUR,"202,40",EUR,,"-2,00",EUR,"200,40",EUR,c3d4
+07-03-2026,15:40,APPLE INC. - COMMON ST,US0378331005,NDQ,NDQ,3,"210,00",USD,"-630,00",USD,"-579,31",EUR,"1,0875","-1,00",EUR,"-580,31",EUR,e5f6
