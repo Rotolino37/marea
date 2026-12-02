@@ -73,7 +73,7 @@ jobs:
       - name: Avvio di prova del contenitore
         shell: bash
         run: |
-          docker run -d --name m -p 8443:8443 marea:ci
+          docker run -d --name marea-ci -p 8443:8443 marea:ci
           for i in $(seq 1 30); do curl -fsk https://localhost:8443/api/health && break; sleep 1; done
-          docker exec m cat /data/setup.txt | grep -q 'Codice:'
-          docker logs m
+          docker exec marea-ci cat /data/setup.txt | grep -q 'Codice:'
+          docker logs marea-ci
