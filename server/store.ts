@@ -25,7 +25,7 @@ export const DEFAULT_SETTINGS: Settings = { sessionIdleMin: 30, sessionMaxHours:
 function atomicWrite(path: string, data: Buffer, mode = 0o600) {
   const tmp = `${path}.tmp-${process.pid}`;
   writeFileSync(tmp, data, { mode });
-  const fd = openSync(tmp, 'r'); try { fsyncSync(fd); } finally { closeSync(fd); }
+  const fd = openSync(tmp, 'r+'); try { fsyncSync(fd); } finally { closeSync(fd); }
   renameSync(tmp, path);
 }
 

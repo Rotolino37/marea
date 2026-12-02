@@ -42,7 +42,13 @@ jobs:
             echo "::error::Il tag $GITHUB_REF_NAME non corrisponde alla versione $v di package.json"; exit 1
           fi
           if [[ "$GITHUB_REF_TYPE" != "tag" ]] && gh release view "$tag" >/dev/null 2>&1; then
-            echo "release=false" >> "$GITHUB_OUTPUT"; echo "La release $tag esiste già: niente da fare."
+            # release già presente: si completa solo se manca qualche pacchetto (per esempio una build fallita)
+            assets=$(gh release view "$tag" --json assets --jq '.assets[].name')
+            if grep -q 'setup\.exe$' <<<"$assets" && grep -q '\.dmg$' <<<"$assets" && grep -q '\.AppImage$' <<<"$assets" && grep -q '^marea-server-' <<<"$assets"; then
+              echo "release=false" >> "$GITHUB_OUTPUT"; echo "La release $tag esiste già ed è completa: niente da fare."
+            else
+              echo "release=true" >> "$GITHUB_OUTPUT"; echo "La release $tag esiste ma è incompleta: completo i pacchetti mancanti."
+            fi
           else
             echo "release=true" >> "$GITHUB_OUTPUT"; echo "Pubblico $tag."
           fi
@@ -83,23 +89,38 @@ jobs:
             args: --bundles appimage,deb
     runs-on: ${{ matrix.os }}
     steps:
+      - id: chk
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          case "${{ runner.os }}" in Windows) re='setup\.exe$' ;; macOS) re='\.dmg$' ;; *) re='\.AppImage$' ;; esac
+          if gh release view "${{ needs.decide.outputs.tag }}" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -q "$re"; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"; echo "Pacchetto già pubblicato: salto."
+          fi
       - uses: actions/checkout@v4
+        if: steps.chk.outputs.skip != 'true'
       - uses: actions/setup-node@v4
+        if: steps.chk.outputs.skip != 'true'
         with: { node-version: 22, cache: npm }
       - uses: dtolnay/rust-toolchain@stable
+        if: steps.chk.outputs.skip != 'true'
       - uses: swatinem/rust-cache@v2
+        if: steps.chk.outputs.skip != 'true'
         with: { workspaces: src-tauri }
       - name: Librerie di sistema (Linux)
-        if: runner.os == 'Linux'
+        if: steps.chk.outputs.skip != 'true' && runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
       - run: npm ci
+        if: steps.chk.outputs.skip != 'true'
       - run: npm test
-        if: runner.os == 'Windows'
+        if: steps.chk.outputs.skip != 'true' && runner.os == 'Windows'
 
       # Firma del codice per Windows: quando avrai un certificato (per esempio con SignPath),
       # aggiungi qui il passo di firma dell'eseguibile prodotto da tauri-action.
 
       - uses: tauri-apps/tauri-action@v0
+        if: steps.chk.outputs.skip != 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
