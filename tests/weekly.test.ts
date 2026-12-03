@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { writeFileSync } from 'node:fs';
 import { computeWeek, renderWeek, type Snapshot } from '../server/weekly';
 
 const snap: Snapshot = { at: '2026-12-01T10:00:00Z', value: 21000, invested: 20000, cash: 1000, gain: 1000, gainPct: 5, mwr: 3.4, positions: [
@@ -35,6 +34,5 @@ describe('weekly report', () => {
     expect(m.subject).toMatch(/^Marea · settimana /);
     expect(m.text).toContain('Valore del portafoglio');
     expect(renderWeek(w, 'de').html).toContain('Portfoliowert');
-    writeFileSync('/tmp/ms/weekly.html', m.html);
   });
 });
