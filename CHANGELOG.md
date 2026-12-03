@@ -1,5 +1,10 @@
 # Changelog
 
+## [2026.12.1-beta.13] - 2026-12-03
+
+- Recognition dictionary: "ISHS MSCI AC USD-AC" now points to the Milan listing (ISAC) instead of Xetra, and "ISH DVCMSP T" is added (EXXY, Milan). Both were checked against the actual trades.
+- Network errors without an HTTP status (timeouts, connection drops) are retried once instead of three times, so an unreachable site no longer slows recognition down.
+
 ## [2026.12.1-beta.12] - 2026-12-03
 
 - Instrument recognition no longer fails as a whole when the price sources throttle requests:

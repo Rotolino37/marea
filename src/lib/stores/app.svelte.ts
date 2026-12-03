@@ -64,7 +64,7 @@ class AppState {
   settingsOpen = $state(false);
   update = $state<UpdateInfo | null>(null);
   updateOpen = $state(false);
-  version = $state('2026.12.1-beta.12');
+  version = $state('2026.12.1-beta.13');
   clock = $state(Date.now());
 
   get displayCurrency(): 'EUR' | 'USD' { return this.settings.display_currency === 'USD' ? 'USD' : 'EUR'; }

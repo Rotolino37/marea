@@ -18,7 +18,8 @@ export const KNOWN_ALIASES: Record<string, Known> = {
   'xtr2 egb 1cc': { symbol: 'XGLE.MI', isin: 'LU0290355717', name: 'Xtrackers II Eurozone Government Bond UCITS ETF 1C', fund: 'EUR' },
   'ishs msci em usd ac': { symbol: 'SEMA.MI', isin: 'IE00B4L5YC18', name: 'iShares MSCI EM UCITS ETF USD (Acc)', fund: 'USD' },
   'ish msci glb usd ac': { symbol: 'SEME.MI', isin: null, name: 'iShares MSCI Global Semiconductors UCITS ETF USD Acc', fund: 'USD' },
-  'ishs msci ac usd ac': { symbol: 'IUSQ.DE', isin: 'IE00B6R52259', name: 'iShares MSCI ACWI UCITS ETF USD (Acc)', fund: 'USD' },
+  'ishs msci ac usd ac': { symbol: 'ISAC.MI', isin: 'IE00B6R52259', name: 'iShares MSCI ACWI UCITS ETF USD (Acc)', fund: 'USD' },
+  'ish dvcmsp t': { symbol: 'EXXY.MI', isin: 'DE000A0H0728', name: 'iShares Diversified Commodity Swap UCITS ETF (DE)', fund: 'USD' },
   'finecobank': { symbol: 'FBK.MI', isin: 'IT0000072170', name: 'FinecoBank Banca Fineco S.p.A.', fund: null },
 };
 

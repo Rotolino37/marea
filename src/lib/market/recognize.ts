@@ -55,8 +55,8 @@ function fetchText(url: string, timeout = 15000): Promise<string> {
       try { return await throttled(host, () => getText(url, timeout)); }
       catch (e) {
         const st = (e as NetError).status;
-        const retry = st === 429 || (st != null && st >= 500) || st == null;
-        if (!retry || attempt >= 3) throw e;
+        const max = st === 429 ? 3 : st != null && st >= 500 ? 2 : st == null ? 1 : 0;
+        if (attempt >= max) throw e;
         await sleep(st === 429 ? 2500 * (attempt + 1) : 800 * (attempt + 1));
       }
     }

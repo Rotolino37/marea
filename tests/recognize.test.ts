@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { identify, type Hist, type Hit, type Net } from '../src/lib/core/identify';
-import { businessDaysBack, checkTrades, decide, expandAlias, nameFit, nameScore, type Bar, type Check, type TradePoint } from '../src/lib/core/recognize';
+import { businessDaysBack, checkTrades, decide, expandAlias, knownAlias, nameFit, nameScore, type Bar, type Check, type TradePoint } from '../src/lib/core/recognize';
 import type { Tx } from '../src/lib/core/types';
 
 function series(start: string, n: number, p0: number, drift: number): Bar[] {
@@ -26,6 +26,20 @@ const tx = (date: string, qty: number, amount: number, kind: 'buy' | 'sell' = 'b
 });
 
 describe('nomi abbreviati delle banche', () => {
+  it('trova nel dizionario i nomi Fineco come compaiono nell’estratto conto', () => {
+    const map: Record<string, string> = {
+      'XTRA USA USD-1C-AC': 'XD9U.MI', 'XTR STO E 600 1CC': 'XSX6.MI', 'XTR MSCI EM MKT CL1': 'XMME.MI', 'XTR MSCI USD-1C-ACC': 'XMME.MI',
+      'XTR MSCI EUR 1CC': 'XMEU.MI', 'ISHS MSCI NH AM USD': 'INAA.MI', 'ISH MSCI EX-JAP USD': 'SPXJ.MI', 'ETF MSCI GIAPPONE': 'IJPN.MI',
+      'ISHS CR WD USD-AC': 'SWDA.MI', 'L&G ARTIFI USD-ACC': 'AIAI.MI', 'ISHS AUT ETF USD-AC': 'RBOT.MI', 'VAN CORP BD EUR-ACC': 'VECA.MI',
+      'XTR2 EGB 1CC': 'XGLE.MI', 'ISHS MSCI EM USD-AC': 'SEMA.MI', 'ISH MSCI GLB USD-AC': 'SEME.MI', 'ISHS MSCI AC USD-AC': 'ISAC.MI',
+      'ISH DVCMSP T': 'EXXY.MI', 'FINECOBANK': 'FBK.MI',
+    };
+    for (const [a, sym] of Object.entries(map)) {
+      expect(knownAlias(a)?.symbol).toBe(sym);
+      const k = knownAlias(a)!;
+      expect(nameFit(expandAlias(a), k.name)).toMatchObject({ issuerOk: true, coverage: 1 });
+    }
+  });
   it('espande emittente e indice', () => {
     expect(expandAlias('XTR STO E 600 1CC').queries[0]).toBe('Xtrackers Stoxx Europe 600');
     expect(expandAlias('ISHS MSCI NH AM USD').queries[0]).toBe('iShares MSCI North America');
