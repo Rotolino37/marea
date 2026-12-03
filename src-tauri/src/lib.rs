@@ -186,7 +186,7 @@ pub fn run() {
             vault::vault_exists, vault::vault_header, vault::vault_write_header, vault::vault_read_data, vault::vault_write_data,
             vault::plain_db_read, vault::plain_db_write, vault::plain_db_remove, vault::vault_remove,
             vault::hello_available, vault::hello_enroll, vault::hello_unlock, vault::dpapi_protect, vault::oidc_login, vault::oidc_unlock,
-            markets::yahoo_summary, markets::fetch_feeds])
+            markets::yahoo_summary, markets::yahoo_detail, markets::fetch_feeds])
         .run(tauri::generate_context!())
         .expect("errore durante l'avvio di Marea");
 }

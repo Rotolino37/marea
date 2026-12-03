@@ -5,7 +5,7 @@ import { extname, join, resolve, sep } from 'node:path';
 import { createHash } from 'node:crypto';
 import { checkTotp, checkVerifier, hmac, makeVerifier, newTotpSecret, otpauth, random, safeEqual, sha256, urlToken } from './crypto';
 import { Store, newId, type Role, type Settings, type User } from './store';
-import { fetchFeeds, getFollow, proxyAllowed, yahooSummary } from './net';
+import { fetchFeeds, getFollow, proxyAllowed, yahooDetail, yahooSummary } from './net';
 import { VERSION, type Config } from './config';
 
 class HttpError extends Error { constructor(public status: number, msg: string, public code?: string) { super(msg); } }
@@ -485,6 +485,12 @@ export class App {
       this.need(ctx, 'user');
       const b = await this.jsonBody(ctx);
       return J(await yahooSummary(Array.isArray(b.symbols) ? b.symbols.map(String) : []));
+    }
+    if (p === '/api/markets/detail' && m === 'POST') {
+      this.need(ctx);
+      const b = await this.jsonBody(ctx);
+      try { return J(await yahooDetail(String(b.symbol || ''))); }
+      catch (e) { throw new HttpError(502, (e as Error).message); }
     }
     if (p === '/api/markets/feeds' && m === 'POST') {
       this.need(ctx, 'user');

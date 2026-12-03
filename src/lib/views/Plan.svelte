@@ -376,13 +376,30 @@
   .r { text-align: right; }
   @media (max-width: 1080px) { .layout { grid-template-columns: 1fr; } .inputs { position: static; } }
   /* Piano FIRE in una sola schermata: dati a sinistra (scorrono solo se lo spazio non basta), grafico che riempie l'altezza */
-  .fit { grid-template-columns: 470px minmax(0, 1fr); height: calc(100vh - 150px); min-height: 600px; align-items: stretch; }
+  .fit { grid-template-columns: minmax(360px, 460px) minmax(0, 1fr); flex: 1 1 0 !important; min-height: 560px; align-items: stretch; }
   .fit .inputs { position: static; overflow-y: auto; align-content: start; gap: 10px; padding: 4px 16px 14px; }
   .fit .inputs h3 { margin-top: 6px; padding-top: 10px; }
   .g2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; align-items: start; }
   .fit .out { grid-template-rows: auto minmax(0, 1fr); min-height: 0; gap: 14px; }
   .compact { padding: 16px 20px; gap: 14px; }
+  .result.compact { container-type: inline-size; }
   .hero2 { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 2fr); gap: 20px; align-items: end; }
+  .hero2 .kpis b { white-space: nowrap; }
+  @container (max-width: 860px) {
+    .hero2 { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+    .hero2 .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  @container (max-width: 860px) {
+    .compact .big b { font-size: 26px; }
+    .hero2 .kpis .label { font-size: 11.5px; line-height: 1.3; }
+    .hero2 .kpis b { font-size: 16px; }
+    .compact .scen b { font-size: 16px; }
+  }
+  @container (max-width: 400px) {
+    .hero2 .kpis { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+    .hero2 .kpis div { grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 10px; }
+  }
+  @media (max-width: 1440px) and (min-width: 1101px) { .fit { grid-template-columns: minmax(340px, 380px) minmax(0, 1fr); } }
   .compact .big b { font-size: 30px; }
   .compact .scen div { padding: 8px 12px; }
   .chartcard { display: flex; flex-direction: column; min-height: 0; }
@@ -393,5 +410,5 @@
   .save { display: flex; gap: 8px; align-items: center; }
   .save input { width: 200px; min-height: 32px; min-width: 0; }
   @media screen and (max-width: 760px) { .save { flex-wrap: wrap; width: 100%; } .save input { flex: 1 1 140px; width: auto; } }
-  @media (max-width: 1200px) { .fit { grid-template-columns: 1fr; height: auto; } .fit .out { grid-template-rows: auto auto; } .chartcard .chart { flex: none; height: 360px; } .hero2 { grid-template-columns: 1fr; } }
+  @media (max-width: 1100px) { .fit { grid-template-columns: minmax(0, 1fr); flex: none !important; } .fit .out { grid-template-rows: auto auto; } .chartcard .chart { flex: none; height: 380px; } }
 </style>

@@ -79,6 +79,34 @@ pub async fn yahoo_summary(symbols: Vec<String>) -> Result<Vec<Value>, String> {
     Ok(out)
 }
 
+/// Scheda completa di uno strumento: dati di mercato, fondamentali, analisti, profilo, composizione degli ETF.
+/// Restituisce il primo risultato di quoteSummary così com'è; se alcuni moduli non esistono (futures, alcuni ETF) riprova con meno moduli.
+#[tauri::command]
+pub async fn yahoo_detail(symbol: String) -> Result<Value, String> {
+    if symbol.is_empty() || symbol.len() > 24 || !symbol.chars().all(|c| c.is_ascii_alphanumeric() || ".=^-".contains(c)) {
+        return Err("simbolo non valido".into());
+    }
+    let mut guard = session().lock().await;
+    if guard.is_none() { *guard = Some(Session { client: client()?, crumb: None }); }
+    let s = guard.as_mut().unwrap();
+    const FULL: &str = "price,summaryDetail,defaultKeyStatistics,financialData,assetProfile,recommendationTrend,calendarEvents,fundProfile,topHoldings,upgradeDowngradeHistory";
+    const BASE: &str = "price,summaryDetail,defaultKeyStatistics";
+    let mut last = String::from("dati non disponibili");
+    for (attempt, modules) in [FULL, FULL, BASE].iter().enumerate() {
+        let c = crumb(s).await?;
+        let url = format!("https://query2.finance.yahoo.com/v10/finance/quoteSummary/{}?modules={}&crumb={}", urlencode(&symbol), modules, urlencode(&c));
+        let r = s.client.get(&url).send().await.map_err(|e| e.to_string())?;
+        let st = r.status().as_u16();
+        if st == 401 || st == 403 { s.crumb = None; last = "sessione scaduta".into(); continue; }
+        let j: Value = r.bytes().await.ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null);
+        let res = &j["quoteSummary"]["result"][0];
+        if res.is_object() { return Ok(res.clone()); }
+        last = j["quoteSummary"]["error"]["description"].as_str().unwrap_or("dati non disponibili").to_string();
+        if attempt == 0 { continue; }
+    }
+    Err(last)
+}
+
 fn urlencode(s: &str) -> String {
     s.bytes().map(|b| match b {
         b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => (b as char).to_string(),

@@ -56,7 +56,8 @@ Your broker shows a balance. Marea shows the whole story: every deposit, every p
 
 **Markets, watchlist and news**
 - Markets: US stocks with the analyst consensus (Strong Buy to Sell), price target and market cap, filtered by rating or by "in the news"; commodities by group; 18 sectors with a short description. A ticker tape on top, trending stocks or your own list.
-- A watchlist for anything you want to follow without owning it: stocks, ETFs and commodities, added with a star.
+- A watchlist for anything you want to follow without owning it: stocks, ETFs and commodities, added with a star, with price alerts.
+- A profile for every instrument: chart, key statistics, analyst recommendations and price targets, upcoming results and dividends, company profile, and for ETFs the cost (TER), top holdings and sectors.
 - News from the main financial publications, in every language, with filters by source and language. Articles open in your browser.
 
 **Know what to buy with your next €400**
@@ -182,7 +183,7 @@ Then follow the steps in the browser:
 4. **Invite your user.** In **Users → Invite a user**, enter your username and create the link. Open it on your phone (scan the QR code) or in another browser. Choose your password, register the authenticator app and save the recovery code.
 5. **Start using Marea.** Import your statements, from the phone or from a computer.
 
-Image tags: `ghcr.io/rotolino37/marea:latest` is the latest stable release, `:beta` also gets betas, and `:2026.12.1-beta.7` pins an exact version.
+Image tags: `ghcr.io/rotolino37/marea:latest` is the latest stable release, `:beta` also gets betas, and `:2026.12.1-beta.8` pins an exact version.
 
 ```bash
 docker compose pull && docker compose up -d                                     # update

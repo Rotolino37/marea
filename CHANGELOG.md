@@ -1,5 +1,20 @@
 # Changelog
 
+## [2026.12.1-beta.8] - 2026-12-03
+
+- Instrument profile: click a stock, ETF or commodity (in Markets, Watchlist, search results, or "Profile and fundamentals" on the security page) to open a full profile with data from Yahoo Finance. It replaces the "Open on Yahoo Finance" button and includes:
+  - chart from 1 day to the whole history;
+  - 52-week range and key statistics (P/E, earnings per share, dividend yield, margins, growth, ROE, debt, beta, volume);
+  - analysts: monthly recommendations, price target with range, latest upgrades and downgrades;
+  - upcoming results and dividend dates;
+  - company profile;
+  - for ETFs: TER, fund assets, 3- and 5-year returns, top holdings and sectors.
+- Price alerts for any instrument, including those you don't own: set them from the profile, or in Settings for watchlist items.
+- Layout:
+  - no more double scroll bar in Overview;
+  - Plan fits the window exactly without scrolling, and its cards rearrange in smaller windows;
+  - Markets: sections, search, lists, filters and sorting at aligned heights.
+
 ## [2026.12.1-beta.7] - 2026-12-02
 
 - Server version for Docker and Proxmox LXC. Open Marea in a browser or add it to the phone's home screen. Each user has their own portfolio, encrypted in the browser with their password: the server stores only unreadable data and the administrator cannot read it.

@@ -66,6 +66,9 @@ class Markets {
   newsBusy = $state(false);
   consensusBusy = $state(false);
   updated = $state(0);
+  /** scheda dello strumento aperta */
+  sheet = $state<{ symbol: string; name?: string; kind?: 'stock' | 'commodity' | 'fund' } | null>(null);
+  openSheet(symbol: string, name?: string, kind?: 'stock' | 'commodity' | 'fund') { this.sheet = { symbol, name, kind }; }
   private newsAt = 0;
 
   get watchlist(): WatchItem[] { try { return JSON.parse(app.settings.watchlist || '[]'); } catch { return []; } }

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { app } from '../stores/app.svelte';
+  import { markets } from '../stores/markets.svelte';
   import { t } from '../i18n/index.svelte';
   import { isTauri } from '../data/db';
   import Icon from '../ui/Icon.svelte';
@@ -7,12 +8,13 @@
   type A = { symbol: string; op: 'above' | 'below'; price: number };
   const on = $derived(app.settings.alerts_on === '1');
   const list = $derived.by<A[]>(() => { try { return JSON.parse(app.settings.alerts || '[]'); } catch { return []; } });
-  const symbols = $derived(app.result.positions.map((p) => p.symbol).filter((s): s is string => !!s));
+  // titoli in portafoglio e della watchlist
+  const symbols = $derived([...new Set([...app.result.positions.map((p) => p.symbol).filter((s): s is string => !!s), ...markets.watchlist.map((w) => w.symbol)])]);
   let sym = $state('');
   let op = $state<'above' | 'below'>('below');
   let price = $state<number | null>(null);
   $effect(() => { if (!sym && symbols.length) sym = symbols[0]; });
-  $effect(() => { if (sym && price == null && app.quotes[sym]?.price) price = Math.round(app.quotes[sym].price! * 100) / 100; });
+  $effect(() => { const p = app.quotes[sym]?.price ?? markets.quotes[sym]?.price; if (sym && price == null && p) price = Math.round(p * 100) / 100; });
 
   async function enable(v: boolean) {
     if (v && isTauri()) {

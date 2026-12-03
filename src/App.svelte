@@ -22,6 +22,7 @@
   import Tour from './lib/views/Tour.svelte';
   import UpdateDialog from './lib/views/UpdateDialog.svelte';
   import Access from './lib/views/server/Access.svelte';
+  import QuoteSheet from './lib/views/QuoteSheet.svelte';
   import Admin from './lib/views/server/Admin.svelte';
   import Dialog from './lib/ui/Dialog.svelte';
   import { access } from './lib/stores/access.svelte';
@@ -159,7 +160,7 @@
       <div class="loading"><Logo size={44} /><div class="bar"><i></i></div></div>
     {:else}
       {#key app.route.name + (app.route.name === 'asset' ? app.route.key : '')}
-        <div class="view">
+        <div class="view" class:fill={app.route.name === 'plan'}>
           {#if app.route.name === 'overview'}<Overview />
           {:else if app.route.name === 'asset'}<Asset key={app.route.key} />
           {:else if app.route.name === 'movements'}<Movements />
@@ -211,6 +212,7 @@
 </Dialog>
 
 {#if app.ready}
+  <QuoteSheet />
   <Settings />
   <UpdateDialog />
   {#if app.tourOpen}<Tour />{/if}
@@ -222,7 +224,7 @@
 
 <style>
   .cbtn { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
-  .shell { display: grid; grid-template-columns: 232px minmax(0, 1fr); height: 100vh; }
+  .shell { display: grid; grid-template-columns: 232px minmax(0, 1fr); height: 100vh; position: relative; overflow: hidden; }
   .side { background: var(--side); border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 18px 12px 14px; gap: 4px; min-height: 0; }
   .brand { display: flex; align-items: center; gap: 11px; padding: 4px 8px 22px; font-weight: 700; font-size: 18px; letter-spacing: -0.02em; }
   nav { display: grid; gap: 2px; }
@@ -245,7 +247,12 @@
   .ico { display: grid; place-items: center; }
   .spin { animation: spin 0.9s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
-  main { overflow-y: auto; min-width: 0; outline: none; }
+  main { overflow-y: auto; min-width: 0; outline: none; position: relative; }
+  /* le pagine "a schermo intero" (Pianifica) riempiono l'altezza senza scorrere */
+  @media (min-width: 1101px) {
+    .view.fill { height: 100%; display: flex; flex-direction: column; padding-bottom: 24px; }
+    .view.fill > :global(*) { flex: none; }
+  }
   .view { max-width: 1720px; margin: 0 auto; padding: 28px 32px 64px; animation: fade 0.25s ease; }
   .loading { height: 100%; display: grid; place-items: center; align-content: center; gap: 18px; }
   .bar { width: 140px; height: 3px; background: var(--surface-3); border-radius: 99px; overflow: hidden; }

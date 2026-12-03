@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { markets } from '../stores/markets.svelte';
   import { mtable } from '../ui/mtable';
   import Star from '../ui/Star.svelte';
   import { t, tk } from '../i18n/index.svelte';
@@ -82,6 +83,7 @@
         {#if inst?.isin}<span class="tag num">{inst.isin}</span>{/if}
         {#if inst?.type}<span class="tag">{inst.type}</span>{/if}
         {#if !inst}<a class="tag warn" href="#/instruments">{t("Da collegare a una borsa")}</a>{/if}
+        {#if sym}<button class="btn sm" onclick={() => markets.openSheet(sym!, pos!.name, /azion|equity|stock/i.test(inst?.type || '') ? 'stock' : 'fund')}><Icon name="info" size={14} />{t("Scheda e fondamentali")}</button>{/if}
       </div>
     </div>
     <div class="quote">

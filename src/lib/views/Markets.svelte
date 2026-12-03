@@ -12,7 +12,6 @@
   import Rating from '../ui/Rating.svelte';
   import Sparkline from '../ui/Sparkline.svelte';
   import TickerTape from '../ui/TickerTape.svelte';
-  import { openExternal } from '../ui/external';
   import { untrack } from 'svelte';
 
   type Tab = 'stocks' | 'commodities' | 'sectors';
@@ -23,7 +22,6 @@
   let layout = $state<'rows' | 'grid'>((app.settings.mk_layout as 'rows' | 'grid') || 'rows');
   let sector = $state<string | null>(null);
   let group = $state<'all' | CommodityGroup>('all');
-  let open = $state<string | null>(null);
 
   const setTab = (x: Tab) => { tab = x; app.saveSetting('mk_tab', x); };
   const allStocks = STOCKS.map((s) => s.symbol);
@@ -114,7 +112,7 @@
   <section class="card hits">
     {#each hits as h (h.symbol)}
       {@const q = markets.quotes[h.symbol]}
-      <div class="hit"><Star item={{ symbol: h.symbol, name: h.name, kind: kindOf(h.type) }} /><b>{h.symbol}</b><span class="nm">{h.name}</span><span class="faint">{h.exchange} · {h.type}</span>
+      <div class="hit click" role="button" tabindex="0" onclick={() => markets.openSheet(h.symbol, h.name, kindOf(h.type))} onkeydown={(e) => e.key === 'Enter' && markets.openSheet(h.symbol, h.name, kindOf(h.type))}><Star item={{ symbol: h.symbol, name: h.name, kind: kindOf(h.type) }} /><b>{h.symbol}</b><span class="nm">{h.name}</span><span class="faint">{h.exchange} · {h.type}</span>
         <span class="num">{q ? num(q.price, 2) + ' ' + (q.currency || '') : ''}</span><span class="num {tone(q?.pct)}">{q ? pct(q.pct) : ''}</span></div>
     {/each}
   </section>
@@ -143,7 +141,7 @@
       <thead><tr><th></th><th>{t('Titolo')}</th><th>{t('Consenso analisti')}</th><th>{t('Ultimo mese')}</th><th class="n">{t('Prezzo')}</th><th class="n">{t('Prezzo obiettivo')}</th><th class="n">{t('Capitalizzazione')}</th></tr></thead>
       <tbody>
         {#each stockRows as r (r.s)}
-          <tr class="click" onclick={() => (open = open === r.s ? null : r.s)}>
+          <tr class="click" onclick={() => markets.openSheet(r.s, nameOf(r.s), 'stock')}>
             <td class="st"><Star item={{ symbol: r.s, name: nameOf(r.s), kind: 'stock' }} /></td>
             <td><b>{nameOf(r.s)}</b><span class="sub">{r.s}{#if r.n}<span class="tag">{t('{n} notizie', { n: r.n })}</span>{/if}</span></td>
             <td><Rating c={r.c} />{#if r.c?.analysts}<span class="sub">{t('{n} analisti', { n: r.c.analysts })}</span>{/if}</td>
@@ -152,23 +150,13 @@
             <td class="n num">{#if r.c?.target && r.q}{money(r.c.target, r.q.currency || 'USD')}<span class="sub {tone(r.c.target - r.q.price)}">{pct((r.c.target / r.q.price - 1) * 100, 1)}</span>{:else}<span class="faint">–</span>{/if}</td>
             <td class="n num">{r.c?.marketCap ? bigMoney(r.c.marketCap) : '–'}</td>
           </tr>
-          {#if open === r.s}
-            <tr class="more"><td></td><td colspan="6">
-              <div class="exp"><Sparkline values={r.q?.spark || []} width={420} height={70} />
-                <div class="kv2">
-                  {#if r.c?.mean}<span>{t('Consenso medio')} <b class="num">{num(r.c.mean, 2)}</b> <small class="faint">(1 = Strong Buy · 5 = Sell)</small></span>{/if}
-                  {#if stockBySymbol.get(r.s)}<span>{t('Settore')} <b>{t(SECTORS.find((s) => s.id === stockBySymbol.get(r.s)!.sector)!.name)}</b></span>{/if}
-                  <button class="btn sm" onclick={() => openExternal(`https://finance.yahoo.com/quote/${encodeURIComponent(r.s)}`)}><Icon name="external" size={14} />{t('Apri su Yahoo Finance')}</button>
-                </div></div>
-            </td></tr>
-          {/if}
         {/each}
       </tbody>
     </table></div></section>
   {:else}
     <div class="cards">
       {#each stockRows as r (r.s)}
-        <div class="card sc">
+        <div class="card sc click" role="button" tabindex="0" onclick={() => markets.openSheet(r.s, nameOf(r.s), 'stock')} onkeydown={(e) => e.key === 'Enter' && markets.openSheet(r.s, nameOf(r.s), 'stock')}>
           <div class="top"><div><b>{r.s}</b><span class="faint small">{nameOf(r.s)}</span></div><Star item={{ symbol: r.s, name: nameOf(r.s), kind: 'stock' }} /></div>
           <Rating c={r.c} />
           {#if r.q?.spark?.length}<Sparkline values={r.q.spark} width={220} height={44} />{/if}
@@ -193,7 +181,7 @@
       <thead><tr><th></th><th>{t('Materia prima')}</th><th>{t('Gruppo')}</th><th>{t('Ultimo mese')}</th><th class="n">{t('Prezzo')}</th><th class="n">{t('Oggi')}</th></tr></thead>
       <tbody>
         {#each commRows as c (c.symbol)}
-          <tr><td class="st"><Star item={{ symbol: c.symbol, name: t(c.name), kind: 'commodity' }} /></td>
+          <tr class="click" onclick={() => markets.openSheet(c.symbol, t(c.name), 'commodity')}><td class="st"><Star item={{ symbol: c.symbol, name: t(c.name), kind: 'commodity' }} /></td>
             <td><b>{t(c.name)}</b><span class="sub">{c.symbol} · {c.unit}</span></td>
             <td class="muted">{t(COMMODITY_GROUPS.find((g) => g[0] === c.group)![1])}</td>
             <td>{#if c.q?.spark?.length}<Sparkline values={c.q.spark} width={120} height={32} />{/if}</td>
@@ -247,15 +235,22 @@
   .chip.on { background: var(--text); color: var(--bg); border-color: var(--text); }
   .grow { flex: 1; }
   .seg.icons button { padding: 0 8px; display: grid; place-items: center; }
+  /* altezze allineate: sezioni alte come la ricerca, filtri alti come l'ordinamento */
+  .bar .seg { height: 42px; box-sizing: border-box; align-self: center; align-items: stretch; }
+  .bar .seg button { min-height: 0; padding: 0 14px; font-size: 13px; }
+  .filters .seg, .filters .chip, .filters select { height: 36px; min-height: 36px; box-sizing: border-box; }
+  .filters .seg { align-self: center; align-items: stretch; }
+  .filters .seg button { min-height: 0; }
+  .filters select { padding-top: 0; padding-bottom: 0; }
   .mk td { vertical-align: middle; }
+  .click { cursor: pointer; }
+  .hit.click:hover, .sc.click:hover { background: var(--surface-2); }
+  .sc.click:focus-visible, .hit.click:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .mk .st { width: 36px; padding-right: 0; }
   .sub { display: block; font-size: 12px; color: var(--text-3); margin-top: 2px; }
   .sub .tag { margin-left: 6px; }
   .n { text-align: right; }
   tr.click { cursor: pointer; }
-  tr.more td { background: var(--surface-2); }
-  .exp { display: flex; gap: 24px; align-items: center; flex-wrap: wrap; padding: 6px 0; }
-  .kv2 { display: grid; gap: 8px; font-size: 13px; }
   .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
   .sc { padding: 14px; display: grid; gap: 8px; }
   .sc .top, .sec .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }

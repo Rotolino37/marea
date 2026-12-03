@@ -65,7 +65,7 @@ class AppState {
   settingsOpen = $state(false);
   update = $state<UpdateInfo | null>(null);
   updateOpen = $state(false);
-  version = $state('2026.12.1-beta.7');
+  version = $state('2026.12.1-beta.8');
   clock = $state(Date.now());
 
   get displayCurrency(): 'EUR' | 'USD' { return this.settings.display_currency === 'USD' ? 'USD' : 'EUR'; }
@@ -293,9 +293,14 @@ class AppState {
     try { list = JSON.parse(this.settings.alerts || '[]'); fired = JSON.parse(this.settings.alerts_fired || '{}'); } catch { /* */ }
     const day = new Date().toISOString().slice(0, 10);
     const out: [string, string, string][] = [];
+    // titoli non in portafoglio (watchlist, Mercati): quotazioni dal modulo Mercati
+    const { markets } = await import('./markets.svelte');
+    const missing = [...new Set(list.map((a) => a.symbol))].filter((s) => !this.quotes[s]?.price && !markets.quotes[s]);
+    if (missing.length) await markets.loadQuotes(missing).catch(() => {});
     for (const a of list) {
-      const q = this.quotes[a.symbol];
-      if (!q?.price) continue;
+      const price = this.quotes[a.symbol]?.price ?? markets.quotes[a.symbol]?.price;
+      if (!price) continue;
+      const q = { price };
       const hit = a.op === 'above' ? q.price >= a.price : q.price <= a.price;
       const id = `p:${a.symbol}:${a.op}:${a.price}`;
       if (hit && fired[id] !== day) out.push([id, a.op === 'above' ? t('{s} ha superato {p}', { s: a.symbol, p: String(a.price) }) : t('{s} è sceso sotto {p}', { s: a.symbol, p: String(a.price) }), t('Prezzo attuale: {p}', { p: q.price.toFixed(2) })]);

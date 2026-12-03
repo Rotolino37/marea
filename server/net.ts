@@ -117,6 +117,24 @@ export async function yahooSummary(symbols: string[]) {
   return out;
 }
 
+const DETAIL_FULL = 'price,summaryDetail,defaultKeyStatistics,financialData,assetProfile,recommendationTrend,calendarEvents,fundProfile,topHoldings,upgradeDowngradeHistory';
+/** Scheda completa di uno strumento (stessi moduli dell'app desktop). */
+export async function yahooDetail(sym: string): Promise<unknown> {
+  if (!/^[A-Za-z0-9.=^-]{1,24}$/.test(sym)) throw new Error('simbolo non valido');
+  let last = 'dati non disponibili';
+  for (const modules of [DETAIL_FULL, DETAIL_FULL, 'price,summaryDetail,defaultKeyStatistics']) {
+    const s = await crumb();
+    const r = await get(new URL(`https://query2.finance.yahoo.com/v10/finance/quoteSummary/${encodeURIComponent(sym)}?modules=${modules}&crumb=${encodeURIComponent(s.crumb)}`), { headers: { Cookie: s.cookies.join('; ') } });
+    if (r.status === 401 || r.status === 403) { ySession = null; last = 'sessione scaduta'; continue; }
+    let j: any = null;
+    try { j = JSON.parse(r.body.toString('utf8')); } catch { /* */ }
+    const res = j?.quoteSummary?.result?.[0];
+    if (res) return res;
+    last = j?.quoteSummary?.error?.description || last;
+  }
+  throw new Error(last);
+}
+
 export async function fetchFeeds(urls: string[], allowCustom: boolean) {
   return Promise.all(urls.slice(0, 40).map(async (raw) => {
     let u: URL;

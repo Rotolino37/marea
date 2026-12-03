@@ -56,7 +56,7 @@
       {#each items as w (w.symbol)}
         {@const q = markets.quotes[w.symbol]}
         {@const c = markets.consensus[w.symbol]}
-        <tr><td class="st"><Star item={w} /></td>
+        <tr class="click" onclick={() => markets.openSheet(w.symbol, w.name, w.kind)}><td class="st"><Star item={w} /></td>
           <td><b>{w.name || w.symbol}</b><span class="sub">{w.symbol}</span></td>
           <td class="muted">{t(KIND[w.kind])}</td>
           <td>{#if w.kind === 'stock'}<Rating {c} />{#if c?.marketCap}<span class="sub">{t('Cap.')} {bigMoney(c.marketCap)}</span>{/if}{:else}<span class="faint">–</span>{/if}</td>
