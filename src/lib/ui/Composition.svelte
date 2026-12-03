@@ -140,14 +140,15 @@
 
 <style>
   .head { display: flex; justify-content: space-between; align-items: center; padding: 16px 20px 0; gap: 12px; }
-  .body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: center; padding: 8px 20px 6px; }
-  .viz svg { display: block; max-height: 230px; }
-  .center .c1 { font: 680 24px var(--font); fill: var(--text); letter-spacing: -0.02em; }
-  .center .c1.sm { font-size: 17px; }
-  .c2 { font: 550 12px var(--font); fill: var(--text-3); }
+  .body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 8px 20px 14px; }
+  .viz { width: 100%; max-width: 360px; justify-self: center; }
+  .viz svg { display: block; max-height: 230px; margin: 0 auto; }
+  .center .c1 { font: 680 26px var(--font); fill: var(--text); letter-spacing: -0.02em; }
+  .center .c1.sm { font-size: 21px; }
+  .c2 { font: 550 13px var(--font); fill: var(--text-3); }
   path { transition: stroke-width 0.15s, opacity 0.15s; cursor: default; }
-  .legend { list-style: none; margin: 0; padding: 0; }
-  .legend li { display: flex; align-items: center; gap: 9px; padding: 6px 8px; margin: 0 -8px; border-radius: 7px; font-size: 13px; }
+  .legend { list-style: none; margin: 0; padding: 0 6px 0 0; max-height: 172px; overflow-y: auto; overscroll-behavior: contain; }
+  .legend li { display: flex; align-items: center; gap: 9px; padding: 6px 8px; border-radius: 7px; font-size: 13px; }
   .legend li.on { background: var(--surface-2); }
   .sw { width: 10px; height: 10px; border-radius: 3px; flex: none; }
   .n b { font-weight: 600; margin-right: 4px; }
@@ -176,5 +177,5 @@
     .glance { grid-template-columns: 1fr; border-top: 0; border-left: 1px solid var(--line); }
     .blk + .blk { border-left: 0; border-top: 1px solid var(--line); }
   }
-  @container (max-width: 620px) { .body { grid-template-columns: minmax(0, 1fr); } .viz { max-width: 260px; justify-self: center; width: 100%; } .glance { grid-template-columns: minmax(0, 1fr); } .blk + .blk { border-left: 0; border-top: 1px solid var(--line); } }
+  @container (max-width: 620px) { .viz { max-width: 280px; } .glance { grid-template-columns: minmax(0, 1fr); } .blk + .blk { border-left: 0; border-top: 1px solid var(--line); } }
 </style>

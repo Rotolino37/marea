@@ -7,13 +7,13 @@
   interface Step { target?: string; route?: 'overview' | 'import' | 'instruments'; title: string; text: string }
   const STEPS: Step[] = [
     { title: tk('Benvenuto in Marea'), text: tk('Marea tiene insieme i tuoi investimenti: importi l’estratto conto, colleghi ogni titolo alla sua borsa e vedi quanto hai versato, quanto vale e quanto hai guadagnato. Tutto resta sul tuo computer.') },
-    { target: 'nav-import', title: tk('Parti dall’estratto conto'), text: tk('Trascina l’Excel o il CSV della tua banca. Puoi caricare ogni volta l’estratto completo: i movimenti già presenti vengono saltati. Se un movimento è ambiguo, te lo chiedo invece di indovinare.') },
+    { target: 'settings', title: tk('Parti dall’estratto conto'), text: tk('Dalle impostazioni scegli “Importa un estratto conto” e trascina l’Excel o il CSV della tua banca. Puoi caricare ogni volta l’estratto completo: i movimenti già presenti vengono saltati. Se un movimento è ambiguo, te lo chiedo invece di indovinare.') },
     { target: 'nav-instruments', title: tk('Collega ogni titolo alla sua borsa'), text: tk('Indica dove hai comprato ciascun titolo (Milano, Xetra, Londra…). Prezzi e grafici arrivano da quella borsa, con Yahoo Finance come riserva.') },
     { target: 'chart', route: 'overview', title: tk('Valore e versato, a colpo d’occhio'), text: tk('La curva piena è quanto vale il portafoglio, quella tratteggiata quanto hai versato. La fascia verde fra le due è il guadagno, rossa se sei in perdita. Passa sopra per i valori di ogni giorno.') },
     { target: 'positions', route: 'overview', title: tk('Ogni titolo ha la sua scheda'), text: tk('Clicca una riga: trovi il grafico a linea o a candele, il tuo prezzo medio, gli acquisti segnati sul grafico e i rendimenti per periodo.') },
     { target: 'nav-plan', title: tk('Pianifica il futuro'), text: tk('Il simulatore FIRE, il PAC e l’obiettivo partono dai tuoi numeri reali: valore attuale, versamenti medi e aliquota. Salvi gli scenari e li confronti quando vuoi.') },
     { target: 'session', title: tk('Borsa aperta o chiusa'), text: tk('Qui vedi lo stato della seduta secondo gli orari e i festivi della borsa dei tuoi titoli. I prezzi si aggiornano da soli ogni 20 secondi.') },
-    { target: 'settings', title: tk('I dati restano tuoi'), text: tk('Nessun account e nessun cloud. Nelle impostazioni scegli l’aliquota fiscale, salvi una copia del database e puoi rivedere questo tutorial quando vuoi.') },
+    { target: 'settings', title: tk('I dati restano tuoi'), text: tk('Nessun account e nessun cloud. Nelle impostazioni scegli l’aliquota fiscale, l’ordine e la visibilità delle sezioni del menu, salvi una copia del database e puoi rivedere questo tutorial quando vuoi.') },
   ];
 
   let i = $state(0);

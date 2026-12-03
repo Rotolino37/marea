@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { NAV_ITEMS } from './lib/ui/navItems';
+  import { parseNav } from './lib/core/nav';
   import { t, tk } from './lib/i18n/index.svelte';
   import { app } from './lib/stores/app.svelte';
   import { exchangeOfSymbol, sessionState } from './lib/core/markets';
@@ -43,19 +45,9 @@
 
   app.init();
 
-  const NAV = [
-    { id: 'overview', label: tk('Panoramica'), icon: 'home' },
-    { id: 'movements', label: tk('Movimenti'), icon: 'list' },
-    { id: 'instruments', label: tk('Strumenti'), icon: 'link' },
-    { id: 'import', label: tk('Importa'), icon: 'upload' },
-    { id: 'plan', label: tk('Pianifica'), icon: 'plan' },
-    { id: 'markets', label: tk('Mercati'), icon: 'globe' },
-    { id: 'watchlist', label: tk('Watchlist'), icon: 'star' },
-    { id: 'news', label: tk('Notizie'), icon: 'news' },
-    { id: 'report', label: tk('Report'), icon: 'report' },
-  ] as const;
-
-  const MAIN = ['overview', 'movements', 'markets', 'plan'];
+  const prefs = $derived(parseNav(app.settings.nav));
+  const NAV = $derived(prefs.order.filter((id) => !prefs.hidden.includes(id)).map((id) => NAV_ITEMS[id]));
+  const MAIN = $derived(NAV.slice(0, 4).map((n) => n.id as string));
   let moreOpen = $state(false);
   const inMore = $derived(!MAIN.includes(app.route.name === 'asset' ? 'overview' : app.route.name));
   $effect(() => { void app.route; moreOpen = false; });
@@ -184,6 +176,7 @@
         {#each NAV.filter((n) => !MAIN.includes(n.id)) as n}
           <a href={`#/${n.id}`} class:active={app.route.name === n.id}><Icon name={n.icon} /><span>{t(n.label)}</span>{#if n.id === 'instruments' && unlinked}<b class="mbadge">{unlinked}</b>{/if}</a>
         {/each}
+        <a href="#/import" class:active={app.route.name === 'import'}><Icon name="upload" /><span>{t('Importa')}</span></a>
       </div>
       <div class="sheet-tools">
         <button class="btn" onclick={toggleTheme}><Icon name={theme === 'dark' ? 'sun' : 'moon'} size={16} />{theme === 'dark' ? t("Tema chiaro") : t("Tema scuro")}</button>

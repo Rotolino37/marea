@@ -28,7 +28,7 @@ export interface Suggestion {
 export interface Ctx { prefer: string[]; acct: string; today?: string; shifts?: number[]; log?: (m: string) => void }
 
 const EUR_SUFFIX = ['.MI', '.DE', '.F', '.PA', '.AS', '.BR', '.MC', '.VI', '.SG', '.DU', '.MU', '.HM', '.BE', '.LS', '.IR', '.HE', '.AT'];
-const MIL_VENUES = /^(ETFP|ETCP|MTAA|XMIL|MTA|SEDX|EXM|BIT|EOTC|MOTX)$/;
+const MIL_VENUES = /^(ETFP|ETCP|MTAA|XMIL|MTA|EXM|BIT)$/;
 const suffixOf = (s: string) => (/=X$|^\^/.test(s) ? '=' : s.includes('.') ? s.slice(s.lastIndexOf('.')) : '');
 const FUND_TYPES = new Set(['ETF', 'EQUITY', 'MUTUALFUND']);
 const MIC_SUFFIX: Record<string, string> = { xmil: '.MI', etfp: '.MI', xetr: '.DE', xams: '.AS', xpar: '.PA', xbru: '.BR', xlis: '.LS', xlon: '.L', xswx: '.SW', xstu: '.SG', xfra: '.F', xmad: '.MC', xwbo: '.VI', xdub: '.IR' };
@@ -36,7 +36,11 @@ const MIC_SUFFIX: Record<string, string> = { xmil: '.MI', etfp: '.MI', xetr: '.D
 export function tradePoints(trades: Tx[]): TradePoint[] {
   return trades
     .filter((t) => t.quantity && t.quantity > 0 && t.amount && (t.kind === 'buy' || t.kind === 'sell'))
-    .map((t) => ({ date: t.date, qty: t.quantity!, amount: Math.abs(t.amount), side: t.kind === 'sell' ? 'sell' : 'buy', fee: t.fee != null ? Math.abs(t.fee) : null, price: t.price ?? null }));
+    .map((t): TradePoint => {
+      const amount = Math.abs(t.amount), qty = t.quantity!;
+      const derived = t.price != null && Math.abs(t.price * qty - amount) <= Math.max(0.011, amount * 1e-6);
+      return { date: t.date, qty, amount, side: t.kind === 'sell' ? 'sell' : 'buy', fee: t.fee != null ? Math.abs(t.fee) : null, price: derived ? null : t.price ?? null };
+    });
 }
 
 const addDays = (d: string, n: number) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10);
@@ -231,7 +235,7 @@ export async function identify(rawNet: Net, alias: string, trades: Tx[], ctx: Ct
   }
 
   const homeBases = new Set([...pool.keys()].filter((k) => tierOf(k) === 0).map((k) => k.split('.')[0]));
-  const sib = [...pool.values()].filter((c) => tierOf(c.hit.symbol) !== 0 && good(c) && c.hit.symbol.includes('.') && !homeBases.has(c.hit.symbol.split('.')[0]))
+  const sib = [...pool.values()].filter((c) => tierOf(c.hit.symbol) !== 0 && c.fit.issuerOk && c.fit.coverage >= 0.75 && /^[A-Z0-9]{2,6}\.(DE|AS|PA|L|SW|BR|MC|VI|F|LS)$/.test(c.hit.symbol) && !homeBases.has(c.hit.symbol.split('.')[0]))
     .sort((a, b) => b.fit.coverage - a.fit.coverage || b.fit.score - a.fit.score).slice(0, 8);
   for (const c of sib) {
     const sym = c.hit.symbol.split('.')[0] + prefer[0];

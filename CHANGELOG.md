@@ -1,5 +1,13 @@
 # Changelog
 
+## [2026.12.1-beta.14] - 2026-12-03
+
+- Instrument recognition: fixed the error that made small trades fail the price check. The import stores amount ÷ quantity as the unit price, fees included, and recognition treated it as the exact execution price. It is now treated as an amount with fees, so trades of a few shares match as well. Checked on a full Fineco statement through the app's own import: 18 names out of 19 recognised with certainty, none wrong.
+- Fewer useless requests: other-exchange listings are tried on Milan only when they look like a real exchange ticker and the name matches well; Borsa Italiana certificates are no longer considered.
+- Side menu: sections can be reordered and hidden from Settings → Side menu. The default order is Overview, Markets, News, Watchlist, Movements, Instruments, Plan, Report. Import has moved to Settings, at the top.
+- Composition: the chart is on top and the list below it, with full names; past five rows the list scrolls inside the card. The total in the centre is larger.
+- Windows: Marea installs in Program Files for all users, while each user's data stays in their own AppData. An earlier per-user installation is removed automatically, keeping the data. Updates ask for administrator confirmation.
+
 ## [2026.12.1-beta.13] - 2026-12-03
 
 - Recognition dictionary: "ISHS MSCI AC USD-AC" now points to the Milan listing (ISAC) instead of Xetra, and "ISH DVCMSP T" is added (EXXY, Milan). Both were checked against the actual trades.

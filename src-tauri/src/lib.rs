@@ -61,7 +61,14 @@ async fn install_update(app: AppHandle, url: String) -> Result<(), String> {
     let name = url.rsplit('/').next().unwrap_or("marea-setup.exe").to_string();
     let path = std::env::temp_dir().join(name);
     fs::write(&path, &bytes).map_err(|e| e.to_string())?;
-    std::process::Command::new(&path).args(["/P", "/R"]).spawn().map_err(|e| e.to_string())?;
+    let mut cmd = std::process::Command::new("cmd");
+    cmd.args(["/C", "start", "", &path.to_string_lossy(), "/P", "/R"]);
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    cmd.spawn().map_err(|e| e.to_string())?;
     app.exit(0);
     Ok(())
 }

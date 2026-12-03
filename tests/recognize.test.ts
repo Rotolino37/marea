@@ -188,3 +188,18 @@ describe('fonti esterne', () => {
     ]);
   });
 });
+
+describe('prezzo calcolato dall’importazione', () => {
+  it('non scambia importo diviso quantità per il prezzo eseguito', async () => {
+    const bars = series('2025-06-02', 80, 12.4, 0.02);
+    const net: Net = { lookup: async () => ({ hits: [], total: 0 }), search: async () => [], closes: async () => ({}),
+      history: async (_s, a, b) => ({ bars: bars.filter((x) => x.d >= a && x.d <= b), splits: [], currency: 'EUR', name: 'iShares Automation & Robotics UCITS ETF USD (Acc)' }) };
+    const mk = (i: number, kind: 'buy' | 'sell') => {
+      const amount = kind === 'buy' ? bars[i].c * 7 + 2.95 : bars[i].c * 7 - 2.95;
+      return { ...tx(bars[i + 2].d, 7, amount, kind, 'ISHS AUT ETF USD-AC'), price: amount / 7 };
+    };
+    const s = await identify(net, 'ISHS AUT ETF USD-AC', [mk(20, 'buy'), mk(30, 'sell')], { prefer: ['.MI'], acct: 'EUR', today: '2025-12-01' });
+    expect(s?.symbol).toBe('RBOT.MI');
+    expect(s?.matched).toBe(2);
+  });
+});

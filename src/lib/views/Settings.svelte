@@ -10,6 +10,12 @@
   import Account from './server/Account.svelte';
   import Translation from './Translation.svelte';
   import { isServer } from '../platform';
+  import { moveNav, parseNav, toggleNav, NAV_DEFAULT, type NavId } from '../core/nav';
+  import { NAV_ITEMS } from '../ui/navItems';
+
+  const nav = $derived(parseNav(app.settings.nav));
+  const saveNav = (p: { order: NavId[]; hidden: NavId[] }) => app.saveSetting('nav', JSON.stringify(p));
+  function openImport() { app.settingsOpen = false; location.hash = '#/import'; }
 
   let tax = $state('');
   let path = $state('');
@@ -75,6 +81,28 @@
 </script>
 
 <Dialog bind:open={app.settingsOpen} title={t("Impostazioni")}>
+  <section>
+    <h3>{t("Importa movimenti")}</h3>
+    <p class="hint">{t("Excel o CSV di qualsiasi banca o broker. I movimenti già presenti vengono riconosciuti e saltati.")}</p>
+    <div class="btns"><button class="btn primary" onclick={openImport}><Icon name="upload" size={15} />{t("Importa un estratto conto")}</button></div>
+  </section>
+  <section>
+    <h3>{t("Menu laterale")}</h3>
+    <p class="hint">{t("Ordine e visibilità delle sezioni. La panoramica resta sempre visibile.")}</p>
+    <ul class="navlist">
+      {#each nav.order as id, i (id)}
+        {@const it = NAV_ITEMS[id]}
+        {@const off = nav.hidden.includes(id)}
+        <li class:off>
+          <Icon name={it.icon} size={15} /><span>{t(it.label)}</span>
+          <button class="icon-btn" aria-label={t('Sposta su')} disabled={i === 0} onclick={() => saveNav(moveNav(nav, id, -1))}><Icon name="up" size={14} /></button>
+          <button class="icon-btn" aria-label={t('Sposta giù')} disabled={i === nav.order.length - 1} onclick={() => saveNav(moveNav(nav, id, 1))}><span class="dn"><Icon name="up" size={14} /></span></button>
+          <label class="vis"><input type="checkbox" checked={!off} disabled={id === 'overview'} onchange={() => saveNav(toggleNav(nav, id))} />{t('Visibile')}</label>
+        </li>
+      {/each}
+    </ul>
+    <div class="btns"><button class="btn" onclick={() => saveNav(NAV_DEFAULT)}>{t('Ripristina')}</button></div>
+  </section>
   <section>
     <h3>{t("Calcoli")}</h3>
     <div class="row">
@@ -171,6 +199,16 @@
   .check span { display: grid; gap: 2px; }
   .check b { font-weight: 580; }
   .btns { display: flex; gap: 8px; flex-wrap: wrap; }
+  .navlist { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--r); }
+  .navlist li { display: grid; grid-template-columns: 20px minmax(0, 1fr) 30px 30px 96px; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--line); font-size: 13.5px; }
+  .navlist li:last-child { border-bottom: 0; }
+  .navlist li.off span { color: var(--text-3); }
+  .navlist .icon-btn { width: 30px; height: 30px; display: grid; place-items: center; border: 0; background: transparent; color: var(--text-2); border-radius: var(--r-sm); }
+  .navlist .icon-btn:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
+  .navlist .icon-btn:disabled { opacity: 0.35; }
+  .dn { display: grid; transform: rotate(180deg); }
+  .vis { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-2); justify-self: end; }
+  .vis input { accent-color: var(--accent); }
   .path { word-break: break-all; color: var(--text-2); }
   #lang { justify-self: start; min-width: 280px; }
   .bk { display: grid; gap: 10px; margin-top: 4px; }

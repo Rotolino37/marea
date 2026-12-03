@@ -132,7 +132,7 @@ Excel 97-2003 binary files (.xls) are not read directly: open them in Excel or L
 ## Install
 
 1. Download `Marea_<version>_x64-setup.exe` from [Releases](https://github.com/Rotolino37/marea/releases). Versions follow the release date (`2026.12.1`); betas are marked as pre-releases.
-2. Run it. The installer works per user and does not need administrator rights.
+2. Run it. Marea installs in `C:\Program Files\Marea` for all users, so Windows asks for administrator confirmation (also when an update is installed). Each user's data stays in their own profile, under `%APPDATA%\io.github.rotolino37.marea`. An earlier per-user installation is removed automatically; the data is kept.
 3. The installer is not code-signed yet, so Windows SmartScreen may show "Windows protected your PC". Choose **More info**, then **Run anyway**. Signing is planned.
 
 Windows 10 and 11 (x64). macOS (Apple silicon, `.dmg`) and Linux (`.AppImage`, `.deb`) builds are published with each release; they are unsigned, so on macOS open the app with right click → Open the first time. Windows Hello and OIDC sign-in are Windows-only for now.
@@ -183,7 +183,7 @@ Then follow the steps in the browser:
 4. **Invite your user.** In **Users → Invite a user**, enter your username and create the link. Open it on your phone (scan the QR code) or in another browser. Choose your password, register the authenticator app and save the recovery code.
 5. **Start using Marea.** Import your statements, from the phone or from a computer.
 
-Image tags: `ghcr.io/rotolino37/marea:latest` is the latest stable release, `:beta` also gets betas, and `:2026.12.1-beta.13` pins an exact version.
+Image tags: `ghcr.io/rotolino37/marea:latest` is the latest stable release, `:beta` also gets betas, and `:2026.12.1-beta.14` pins an exact version.
 
 ```bash
 docker compose pull && docker compose up -d                                     # update
