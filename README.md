@@ -183,7 +183,7 @@ Then follow the steps in the browser:
 4. **Invite your user.** In **Users → Invite a user**, enter your username and create the link. Open it on your phone (scan the QR code) or in another browser. Choose your password, register the authenticator app and save the recovery code.
 5. **Start using Marea.** Import your statements, from the phone or from a computer.
 
-Image tags: `ghcr.io/rotolino37/marea:latest` is the latest stable release, `:beta` also gets betas, and `:2026.12.1-beta.14` pins an exact version.
+Image tags: `ghcr.io/rotolino37/marea:latest` is the latest stable release, `:beta` also gets betas, and `:2026.12.1-beta.15` pins an exact version.
 
 ```bash
 docker compose pull && docker compose up -d                                     # update

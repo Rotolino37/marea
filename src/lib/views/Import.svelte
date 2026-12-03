@@ -1,20 +1,24 @@
 <script lang="ts">
   import { mtable } from '../ui/mtable';
-  import Suggestions from '../ui/Suggestions.svelte';
   import { t, tk } from '../i18n/index.svelte';
   import { app } from '../stores/app.svelte';
   import { buildRows, groupRows, type BuildResult } from '../core/build';
-  import { autoMap, detectFormat, detectHeader, FIELDS, headersOf, isComplete, signatureOf, type BankFormat, type FieldKey, type Mapping } from '../core/detect';
+  import { autoMap, detectFormat, detectHeader, headersOf, isComplete, signatureOf, type BankFormat, type Mapping } from '../core/detect';
   import { dateIt, money, qty } from '../core/format';
   import { readGrid, UnsupportedFileError } from '../core/grid';
   import type { Grid } from '../core/parse';
-  import { KINDS, KIND_LABEL, type Kind } from '../core/types';
-  import { ensureAccount, findDuplicates, importRows, undoImport } from '../data/repo';
+  import { statementInfo } from '../core/statement';
+  import { KINDS, KIND_LABEL, type ImportRow, type Kind, type Tx } from '../core/types';
+  import { ensureAccount, findDuplicates, importRows, linkAlias, setTer, undoImport } from '../data/repo';
   import Dialog from '../ui/Dialog.svelte';
   import Icon from '../ui/Icon.svelte';
   import LinkDialog from '../ui/LinkDialog.svelte';
+  import Columns from './import/Columns.svelte';
+  import Titles from './import/Titles.svelte';
+  import { TitleDesk } from './import/desk.svelte';
+  import { exchangeByCode } from '../core/markets';
 
-  type Step = 1 | 2 | 3 | 4;
+  type Step = 1 | 2 | 3 | 4 | 5 | 6;
   let step = $state<Step>(1);
   let over = $state(false);
   let busy = $state(false);
@@ -25,6 +29,7 @@
   let map = $state<Mapping>({});
   let format = $state<BankFormat | null>(null);
   let fromProfile = $state(false);
+  let skippedColumns = $state(false);
   let sig = $state('');
   let rules = $state<Record<string, Kind>>({});
   let accSel = $state<string>(app.accounts[0] ? String(app.accounts[0].id) : 'new');
@@ -33,14 +38,18 @@
   let dup = $state<Set<number>>(new Set());
   let confirmed = $state<Set<string>>(new Set());
   let edits = $state<Record<number, { alias?: string; quantity?: number | null }>>({});
-  let result = $state<{ added: number; duplicates: number; skippedPending: number; aliases: { alias: string; isin: string | null; exchange: string | null }[] } | null>(null);
+  let opening = $state(false);
+  let result = $state<{ added: number; duplicates: number; skippedPending: number; linked: number; aliases: { alias: string; isin: string | null; exchange: string | null }[] } | null>(null);
   let linkOpen = $state(false);
   let linkTarget = $state<{ alias: string; isin: string | null; exchange: string | null }>({ alias: '', isin: null, exchange: null });
   let undoId = $state<number | null>(null);
   let undoOpen = $state(false);
+  const desk = new TitleDesk();
+  let recognized = false;
 
   const complete = $derived(isComplete(map));
   const preview = $derived(complete ? buildRows(grid, hdr, headers, map, rules) : null);
+  const info = $derived(grid.length ? statementInfo(grid, hdr) : { closing: null, from: null, to: null });
 
   async function onFile(f: File) {
     busy = true;
@@ -53,7 +62,9 @@
       applyHeader();
       if (!accName) accName = format?.name || t('Conto principale');
       if (!app.accounts.length) accSel = 'new';
-      if (fromProfile && complete) await toReview(); else step = 2;
+      else if (format) { const a = app.accounts.find((x) => x.name.toLowerCase().includes(format!.name.toLowerCase())); if (a) accSel = String(a.id); }
+      recognized = false; desk.rows = []; desk.edits = {}; desk.fee = ''; desk.shift = null;
+      if ((fromProfile || format) && complete) { skippedColumns = true; await toReview(); } else { skippedColumns = false; step = 2; }
     } catch (e) {
       app.toast(e instanceof UnsupportedFileError ? e.message : t('Impossibile leggere il file: {e}', { e: (e as Error).message }), 'bad');
     } finally { busy = false; }
@@ -77,26 +88,31 @@
 
   async function toReview() {
     built = buildRows(grid, hdr, headers, map, rules);
-    const id = accountId();
-    dup = id ? await findDuplicates(app.db!, id, built.rows) : new Set();
+    await refreshDup();
     confirmed = new Set(); edits = {};
     step = 3;
-    document.getElementById('main')?.scrollTo({ top: 0 });
+    top();
   }
+  async function refreshDup() {
+    const id = accountId();
+    dup = id && built ? await findDuplicates(app.db!, id, built.rows) : new Set();
+  }
+  const top = () => document.getElementById('main')?.scrollTo({ top: 0 });
 
-  function rebuild() {
-    built = buildRows(grid, hdr, headers, map, rules);
-  }
+  function rebuild() { built = buildRows(grid, hdr, headers, map, rules); }
 
   const rows = $derived.by(() => (built ? built.rows.map((r, i) => (edits[i] ? { ...r, ...edits[i], sure: r.sure || !!(edits[i].alias && edits[i].quantity) } : r)) : []));
   const newIdx = $derived(rows.map((_, i) => i).filter((i) => !dup.has(i)));
   const newRows = $derived(newIdx.map((i) => rows[i]));
+  const live = $derived(newIdx.filter((i) => !rows[i].pending));
   const groups = $derived(groupRows(newRows.filter((r) => !r.pending)));
   const pending = $derived(newRows.filter((r) => r.pending).length);
   const toConfirm = $derived(groups.filter((g) => !g.sure && !confirmed.has(g.key)));
-  const incomplete = $derived(newIdx.filter((i) => { const r = rows[i]; return !r.pending && (r.kind === 'buy' || r.kind === 'sell') && !(r.quantity && r.alias); }));
-  const canImport = $derived(newRows.some((r) => !r.pending && r.kind !== 'ignore') && !toConfirm.length && !incomplete.length);
-  const kindCount = $derived(newRows.filter((r) => !r.pending).reduce<Record<string, number>>((a, r) => ((a[r.kind] = (a[r.kind] || 0) + 1), a), {}));
+  const incomplete = $derived(live.filter((i) => { const r = rows[i]; return (r.kind === 'buy' || r.kind === 'sell') && !(r.quantity && r.alias); }));
+  const canContinue = $derived(newRows.some((r) => !r.pending && r.kind !== 'ignore') && !toConfirm.length && !incomplete.length);
+  const kindCount = $derived(newRows.filter((r) => !r.pending && r.kind !== 'ignore').reduce<Record<string, number>>((a, r) => ((a[r.kind] = (a[r.kind] || 0) + 1), a), {}));
+  const span = $derived.by(() => { const d = rows.map((r) => r.date).sort(); return d.length ? { from: d[0], to: d[d.length - 1] } : null; });
+  const linkedSet = $derived(new Set(app.aliases.filter((a) => a.instrument_id).map((a) => a.alias)));
 
   function setGroupKind(key: string, k: Kind) {
     rules = { ...rules, [key]: k };
@@ -104,31 +120,87 @@
     rebuild();
   }
 
+  function asTx(idx: number[]): Tx[] {
+    return idx.map((i, n) => {
+      const x = rows[i];
+      const p = desk.point(i);
+      return { id: -1 - n, account_id: accountId() ?? 0, import_id: 0, date: x.date, value_date: x.valueDate, amount: x.amount, currency: x.currency, description: x.description, full_desc: x.fullDesc,
+        kind: x.kind, alias: x.alias, isin: x.isin, exchange: x.exchange, quantity: x.quantity, price: p.price, fee: p.fee, tax: x.tax, ord: n, fingerprint: '' } as Tx;
+    });
+  }
+
+  function recognize() {
+    const home = app.homeSuffixes();
+    const pref = format?.id === 'fineco' || format?.id === 'directa' ? ['.MI'] : format?.id === 'scalable' || format?.id === 'traderepublic' ? ['.DE'] : [];
+    desk.recognize((row) => asTx(row.idx), { prefer: [...new Set([...pref, ...home])], acct: 'EUR' });
+  }
+
+  async function toTitles() {
+    desk.setup(rows, live, linkedSet);
+    for (const r of desk.rows) {
+      const x = rows[r.idx[0]];
+      if (!r.isin && x.isin) { r.isin = x.isin; r.ref.isin = r.ref.isin ?? null; }
+      const ex = exchangeByCode(r.idx.map((i) => rows[i].exchange).find(Boolean));
+      if (ex && !r.exId) r.exId = ex.id;
+    }
+    step = desk.rows.length ? 4 : 5;
+    top();
+    if (desk.rows.length && !recognized) { recognized = true; recognize(); }
+  }
+
+  const fileFee = (i: number) => rows[i].fee != null;
+  const tradeRow = (r: ImportRow) => r.kind === 'buy' || r.kind === 'sell';
+  function finalRows(): ImportRow[] {
+    const globalFee = desk.fee.trim() !== '';
+    return newIdx.map((i) => {
+      const r = rows[i];
+      if (!tradeRow(r) || r.pending) return r;
+      const e = desk.edits[i];
+      if (e?.fee == null && e?.price == null && !(globalFee && !fileFee(i))) return r;
+      const ef = desk.effective(i);
+      return { ...r, price: ef.price ?? r.price, fee: ef.fee != null ? Math.abs(ef.fee) : r.fee };
+    });
+  }
+
+  const ready = $derived(desk.rows.filter((r) => !r.skip && r.symbol && r.hist));
+  const later = $derived(desk.rows.filter((r) => r.skip || !r.symbol || !r.hist));
+  const existingCash = $derived.by(() => { const id = accountId(); return id ? app.tx.filter((x) => x.account_id === id && x.kind !== 'ignore').reduce((s, x) => s + x.amount, 0) : 0; });
+  const newCash = $derived(live.filter((i) => rows[i].kind !== 'ignore').reduce((s, i) => s + rows[i].amount, 0));
+  const computed = $derived(existingCash + newCash);
+  const diff = $derived(info.closing != null ? +(info.closing - computed).toFixed(2) : null);
+  const openDate = $derived.by(() => { const f = info.from || span?.from; if (!f) return null; const d = new Date(Date.parse(f) - 864e5); return d.toISOString().slice(0, 10); });
+
   async function doImport() {
     busy = true;
     try {
       const id = accountId() ?? (await ensureAccount(app.db!, accName || format?.name || t('Conto principale')));
+      const out = finalRows();
+      if (opening && diff && openDate) out.unshift({ i: -1, date: openDate, valueDate: openDate, description: t('Saldo iniziale'), fullDesc: t('Saldo iniziale ricostruito dal saldo finale della banca'), amount: diff, currency: 'EUR', kind: 'other', sure: true, group: 'saldo iniziale', alias: null, isin: null, ticker: null, exchange: null, quantity: null, price: null, fee: null, tax: null, pending: false } as ImportRow);
       const r = await importRows(app.db!, {
-        accountId: id, filename: fileName, format: format?.id || null,
-        rows: newIdx.map((i) => rows[i]),
+        accountId: id, filename: fileName, format: format?.id || null, rows: out,
         profile: { signature: sig, mapping: map, rules, name: format?.name || fileName },
       });
+      let linked = 0;
+      for (const row of ready) {
+        const instId = await linkAlias(app.db!, row.alias, { symbol: row.symbol, name: row.name || null, isin: row.isin || null, exchange: null, currency: row.currency, fund_currency: row.fund, type: row.type });
+        const ter = parseFloat(row.ter.replace(',', '.'));
+        if (Number.isFinite(ter)) await setTer(app.db!, instId, ter);
+        linked++;
+      }
       await app.reload();
-      const linked = new Set(app.aliases.filter((a) => a.instrument_id).map((a) => a.alias));
-      const seen = new Set<string>();
-      const aliases = newRows.filter((x) => x.alias && (x.kind === 'buy' || x.kind === 'sell') && !linked.has(x.alias) && !seen.has(x.alias) && seen.add(x.alias))
-        .map((x) => ({ alias: x.alias!, isin: x.isin, exchange: x.exchange }));
-      result = { ...r, aliases };
-      step = 4;
-      app.refreshMarket(false, true);
+      const aliases = later.map((x) => ({ alias: x.alias, isin: x.isin || rows[x.idx[0]].isin, exchange: rows[x.idx[0]].exchange }));
+      result = { ...r, linked, aliases };
+      step = 6;
+      top();
+      app.refreshMarket(true, true);
     } catch (e) { app.toast(t('Importazione non riuscita: {e}', { e: (e as Error).message }), 'bad'); }
     finally { busy = false; }
   }
 
-  function reset() { step = 1; built = null; result = null; grid = []; fileName = ''; }
+  function reset() { step = 1; built = null; result = null; grid = []; fileName = ''; desk.rows = []; desk.edits = {}; opening = false; }
   const stillUnlinked = $derived(result ? result.aliases.filter((a) => !app.aliases.find((x) => x.alias === a.alias && x.instrument_id)) : []);
-  const fieldCols = (k: FieldKey) => (map[k] == null ? '' : String(map[k]));
-  const STEPS = [tk('File'), tk('Colonne'), tk('Verifica'), tk('Titoli')];
+  const STEPS = [tk('File'), tk('Colonne'), tk('Movimenti'), tk('Titoli'), tk('Conferma')];
+  const stepDone = (i: number) => step > i + 1 || (i === 1 && skippedColumns && step > 1);
 </script>
 
 <header class="page">
@@ -136,7 +208,7 @@
 </header>
 
 <ol class="steps">
-  {#each STEPS as s, i}<li class:on={step === i + 1} class:done={step > i + 1}><b>{#if step > i + 1}<Icon name="check" size={13} />{:else}{i + 1}{/if}</b>{t(s)}</li>{/each}
+  {#each STEPS as s, i}<li class:on={step === i + 1} class:done={stepDone(i)}><b>{#if stepDone(i)}<Icon name="check" size={13} />{:else}{i + 1}{/if}</b>{t(s)}</li>{/each}
 </ol>
 
 {#if step === 1}
@@ -168,40 +240,23 @@
 
 {:else if step === 2}
   <div class="stack">
-    {#if fromProfile}<div class="banner ok"><Icon name="check" /><div>{t("Hai già importato questo formato: uso le colonne della volta scorsa.")}</div></div>
-    {:else if format}<div class="banner ok"><Icon name="check" /><div><b>{t('Formato {x} riconosciuto.', { x: format.name })}</b> {t("Controlla le colonne e prosegui.")} {format.note ? t(format.note) : ''}</div></div>
-    {:else}<div class="banner"><Icon name="info" /><div>{t("Formato non riconosciuto: ho associato le colonne per nome. Controlla i campi segnati con l'asterisco.")}</div></div>{/if}
+    {#if format}<div class="banner ok"><Icon name="check" /><div><b>{t('Formato {x} riconosciuto.', { x: format.name })}</b> {format.note ? t(format.note) : ''}</div></div>
+    {:else}<div class="banner"><Icon name="info" /><div>{t("Formato non riconosciuto: ho associato le colonne per nome. Controlla i campi evidenziati.")}</div></div>{/if}
 
-    <section class="card"><div class="card-b">
-      <div class="grid">
-        <div class="field">
-          <label for="acc">{t("Conto in cui importare")}</label>
-          <select id="acc" bind:value={accSel}>
-            {#each app.accounts as a}<option value={String(a.id)}>{a.name}</option>{/each}
-            <option value="new">{t("Nuovo conto…")}</option>
-          </select>
-          {#if accSel === 'new'}<input type="text" bind:value={accName} placeholder={t("Nome del conto (es. Fineco)")} aria-label={t("Nome del nuovo conto")} />{/if}
-        </div>
-        <div class="field"><label for="hdr">{t("Riga delle intestazioni")}</label><input id="hdr" type="number" min="1" value={hdr + 1} onchange={(e) => { hdr = Math.max(0, (+e.currentTarget.value || 1) - 1); applyHeader(); }} /><span class="hint">{t('Riga {n} del file', { n: hdr + 1 })}</span></div>
-        {#each FIELDS as f}
-          <div class="field">
-            <label for="m-{f.key}">{t(f.label)}{#if f.required}<span class="req" aria-hidden="true"> *</span>{/if}</label>
-            <select id="m-{f.key}" value={fieldCols(f.key)} onchange={(e) => { map = { ...map, [f.key]: e.currentTarget.value === '' ? null : +e.currentTarget.value }; fromProfile = false; }}>
-              <option value="">{t("Non presente")}</option>
-              {#each headers as h, i}<option value={String(i)}>{h || t('(colonna {n})', { n: i + 1 })}</option>{/each}
-            </select>
-            {#if f.hint}<span class="hint">{t(f.hint)}</span>{/if}
-          </div>
-        {/each}
-      </div>
-    </div></section>
+    <section class="card hdrrow">
+      <label for="hdr">{t("Riga delle intestazioni")}</label>
+      <input id="hdr" type="number" min="1" value={hdr + 1} onchange={(e) => { hdr = Math.max(0, (+e.currentTarget.value || 1) - 1); applyHeader(); }} />
+      <span class="hint clip">{headers.filter(Boolean).slice(0, 8).join(' · ')}</span>
+    </section>
+
+    <Columns {grid} {hdr} {headers} bind:map onchange={() => (fromProfile = false)} />
 
     {#if preview}
       <section class="card">
         <div class="card-h"><h2>{t("Anteprima")}</h2><span class="hint">{t('{n} righe lette', { n: preview.rows.length })}{preview.skipped ? ', ' + t('{n} saltate (senza data o importo)', { n: preview.skipped }) : ''}</span></div>
         <div class="tbl-wrap"><table class="tbl" use:mtable>
           <thead><tr><th>{t("Data")}</th><th>{t("Descrizione")}</th><th>{t("Titolo")}</th><th class="n">{t("Quantità")}</th><th class="n">{t("Importo")}</th><th>{t("Tipo")}</th></tr></thead>
-          <tbody>{#each preview.rows.slice(-8).reverse() as r}
+          <tbody>{#each preview.rows.slice(-6).reverse() as r}
             <tr><td class="num">{dateIt(r.date)}</td><td class="clip">{r.description}</td><td>{r.alias || ''}</td><td class="n num">{r.quantity ? qty(r.quantity) : ''}</td><td class="n num">{money(r.amount, r.currency, 2, true)}</td><td><span class="tag {r.sure ? '' : 'warn'}">{t(KIND_LABEL[r.kind])}{r.sure ? '' : '?'}</span></td></tr>
           {/each}</tbody>
         </table></div>
@@ -211,19 +266,36 @@
     {/if}
 
     <div class="actions"><button class="btn" onclick={reset}><Icon name="back" size={15} />{t("Cambia file")}</button><span class="grow"></span>
-      <button class="btn primary" disabled={!preview || !preview.rows.length || (accSel === 'new' && !accName.trim())} onclick={toReview}>{t("Continua")}<Icon name="arrow" size={15} /></button></div>
+      <button class="btn primary" disabled={!preview || !preview.rows.length} onclick={() => { skippedColumns = false; toReview(); }}>{t("Continua")}<Icon name="arrow" size={15} /></button></div>
   </div>
 
 {:else if step === 3 && built}
   <div class="stack">
+    <section class="card summary">
+      <div class="sline">
+        <span class="file"><Icon name="check" size={15} /><b>{format?.name || t('File')}</b></span>
+        <span>{fileName}</span>
+        <span>{t('{n} movimenti', { n: rows.length })}</span>
+        {#if span}<span>{t('dal {a} al {b}', { a: dateIt(span.from), b: dateIt(span.to) })}</span>{/if}
+        <span class="grow"></span>
+        <button class="link" onclick={() => (step = 2)}>{t('Modifica colonne')}</button>
+      </div>
+      <div class="acc">
+        <label for="acc">{t("Conto")}</label>
+        <select id="acc" bind:value={accSel} onchange={refreshDup}>
+          {#each app.accounts as a}<option value={String(a.id)}>{a.name}</option>{/each}
+          <option value="new">{t("Nuovo conto…")}</option>
+        </select>
+        {#if accSel === 'new'}<input type="text" bind:value={accName} placeholder={t("Nome del conto (es. Fineco)")} aria-label={t("Nome del nuovo conto")} />{/if}
+      </div>
+    </section>
+
     <div class="stats">
-      <div><span>{t("Righe nel file")}</span><b class="num">{rows.length}</b></div>
-      <div><span>{t("Nuove")}</span><b class="num up">{newRows.length - pending}</b></div>
+      <div><span>{t("Nuovi")}</span><b class="num up">{newRows.length - pending}</b></div>
       <div><span>{t("Già presenti")}</span><b class="num">{dup.size}</b></div>
-      {#if pending}<div><span>{t("Non contabilizzate")}</span><b class="num">{pending}</b></div>{/if}
+      {#if pending}<div><span>{t("Non contabilizzati")}</span><b class="num">{pending}</b></div>{/if}
       {#if built.skipped}<div><span>{t("Senza data o importo")}</span><b class="num">{built.skipped}</b></div>{/if}
     </div>
-    {#if dup.size}<div class="banner ok"><Icon name="check" /><div>{t('{n} movimenti sono già nel database e non verranno aggiunti di nuovo.', { n: dup.size })}</div></div>{/if}
     {#if pending}<div class="banner"><Icon name="info" /><div>{t('{n} movimenti risultano non ancora contabilizzati o annullati: li salto. Li importerai dal prossimo estratto, quando saranno definitivi.', { n: pending })}</div></div>{/if}
     {#if !newRows.length}<div class="banner warn"><Icon name="info" /><div>{t("Nessun movimento nuovo: il database è già aggiornato con questo file.")}</div></div>{/if}
 
@@ -258,7 +330,7 @@
     {/if}
 
     <section class="card">
-      <div class="card-h"><h2>{t("Riepilogo per tipo")}</h2><span class="hint">{t("Puoi cambiare il tipo di un gruppo: vale per tutte le sue righe.")}</span></div>
+      <div class="card-h"><h2>{t("Movimenti per tipo")}</h2><span class="hint">{t("Puoi cambiare il tipo di un gruppo: vale per tutte le sue righe.")}</span></div>
       <div class="kinds">{#each Object.entries(kindCount) as [k, n]}<span class="tag">{t(KIND_LABEL[k as Kind])} · {n}</span>{/each}</div>
       <div class="groups">
         {#each groups.filter((g) => g.sure || confirmed.has(g.key)) as g (g.key)}
@@ -270,27 +342,70 @@
       </div>
     </section>
 
-    <div class="actions"><button class="btn" onclick={() => (step = 2)}><Icon name="back" size={15} />{t("Colonne")}</button><span class="grow"></span>
-      {#if toConfirm.length || incomplete.length}<span class="hint">{t("Completa le sezioni evidenziate per importare")}</span>{/if}
-      <button class="btn primary" disabled={!canImport || busy} onclick={doImport}>{busy ? t('Importo…') : t('Importa {n} movimenti', { n: newRows.length - pending })}</button></div>
+    <div class="actions"><button class="btn" onclick={reset}><Icon name="back" size={15} />{t("Cambia file")}</button><span class="grow"></span>
+      {#if toConfirm.length || incomplete.length}<span class="hint">{t("Completa le sezioni evidenziate per proseguire")}</span>{/if}
+      <button class="btn primary" disabled={!canContinue || (accSel === 'new' && !accName.trim())} onclick={toTitles}>{t("Continua")}<Icon name="arrow" size={15} /></button></div>
   </div>
 
-{:else if step === 4 && result}
+{:else if step === 4}
   <div class="stack">
-    <div class="banner ok"><Icon name="check" /><div><b>{t('Importati {n} movimenti.', { n: result.added })}</b> {result.duplicates ? t('{n} erano già presenti.', { n: result.duplicates }) + ' ' : ''}{result.skippedPending ? t('{n} non contabilizzati saltati.', { n: result.skippedPending }) : ''}</div></div>
+    <p class="lead">{t('Ho cercato ogni titolo confrontando le tue operazioni con i prezzi di borsa di quei giorni. Controlla borsa, ticker e ISIN: puoi correggere tutto, anche prezzi e commissioni delle singole operazioni. Le celle gialle non coincidono con i dati di mercato, ma il tuo valore viene accettato.')}</p>
+    <Titles {desk} {rows} onrecognize={recognize} />
+    <div class="actions"><button class="btn" onclick={() => (step = 3)}><Icon name="back" size={15} />{t("Movimenti")}</button><span class="grow"></span>
+      {#if desk.busy}<span class="hint">{t('Puoi proseguire anche durante la ricerca.')}</span>{/if}
+      <button class="btn primary" onclick={() => { step = 5; top(); }}>{t("Continua")}<Icon name="arrow" size={15} /></button></div>
+  </div>
+
+{:else if step === 5}
+  <div class="stack">
+    <section class="card">
+      <div class="card-h"><h2>{t("Riepilogo")}</h2><span class="hint">{t('Niente è stato ancora salvato.')}</span></div>
+      <div class="sum">
+        <div><span>{t('Movimenti da aggiungere')}</span><b class="num">{live.filter((i) => rows[i].kind !== 'ignore').length}</b>
+          <em>{Object.entries(kindCount).map(([k, n]) => `${t(KIND_LABEL[k as Kind])} ${n}`).join(' · ')}</em></div>
+        <div><span>{t('Già presenti, saltati')}</span><b class="num">{dup.size}</b><em>{pending ? t('{n} non contabilizzati', { n: pending }) : ' '}</em></div>
+        <div><span>{t('Titoli collegati')}</span><b class="num">{ready.length}</b><em>{ready.map((r) => r.symbol).slice(0, 6).join(' · ')}{ready.length > 6 ? ' …' : ''}</em></div>
+        <div><span>{t('Da collegare dopo')}</span><b class="num" class:warnc={later.length}>{later.length}</b><em>{later.map((r) => r.alias).slice(0, 3).join(' · ')}{later.length > 3 ? ' …' : ''}</em></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-h"><h2>{t("Quadratura della liquidità")}</h2></div>
+      <div class="card-b recon">
+        <div class="rrow"><span>{t('Liquidità calcolata dopo l’importazione')}</span><b class="num">{money(computed, 'EUR', 2)}</b></div>
+        {#if info.closing != null}
+          <div class="rrow"><span>{t('Saldo finale indicato dalla banca')}{info.to ? ` · ${dateIt(info.to)}` : ''}</span><b class="num">{money(info.closing, 'EUR', 2)}</b></div>
+          {#if diff != null && Math.abs(diff) < 0.01}
+            <div class="banner ok"><Icon name="check" /><div>{t('I conti tornano al centesimo.')}</div></div>
+          {:else if diff != null}
+            <div class="banner warn"><Icon name="info" /><div>
+              <b>{t('Differenza di {x}.', { x: money(diff, 'EUR', 2, true) })}</b> {t('Di solito è il saldo che il conto aveva prima del periodo esportato, oppure movimenti non presenti nel file.')}
+              {#if openDate}<label class="chk"><input type="checkbox" bind:checked={opening} />{t('Aggiungi un saldo iniziale di {x} al {d}', { x: money(diff, 'EUR', 2, true), d: dateIt(openDate) })}</label>{/if}
+            </div></div>
+          {/if}
+        {:else}
+          <p class="hint">{t('Il file non riporta un saldo finale: confronta la liquidità calcolata con quella del tuo conto.')}</p>
+        {/if}
+      </div>
+    </section>
+
+    <div class="actions"><button class="btn" onclick={() => (step = desk.rows.length ? 4 : 3)}><Icon name="back" size={15} />{desk.rows.length ? t('Titoli') : t('Movimenti')}</button><span class="grow"></span>
+      <button class="btn primary" disabled={busy} onclick={doImport}>{busy ? t('Importo…') : t('Importa {n} movimenti', { n: live.filter((i) => rows[i].kind !== 'ignore').length + (opening && diff ? 1 : 0) })}</button></div>
+  </div>
+
+{:else if step === 6 && result}
+  <div class="stack">
+    <div class="banner ok"><Icon name="check" /><div><b>{t('Importati {n} movimenti.', { n: result.added })}</b> {result.linked ? t('{n} titoli collegati.', { n: result.linked }) + ' ' : ''}{result.duplicates ? t('{n} erano già presenti.', { n: result.duplicates }) + ' ' : ''}{result.skippedPending ? t('{n} non contabilizzati saltati.', { n: result.skippedPending }) : ''}</div></div>
     {#if stillUnlinked.length}
-      <Suggestions auto />
       <section class="card">
-        <div class="card-h"><h2>{t("Collega i nuovi titoli")}</h2><span class="hint">{t("Per ognuno scegli la borsa dove l'hai comprato: serve per i prezzi.")}</span></div>
+        <div class="card-h"><h2>{t("Titoli ancora da collegare")}</h2><span class="hint">{t("Servono per i prezzi: scegli titolo e borsa.")}</span></div>
         <div class="groups">
           {#each stillUnlinked as a (a.alias)}
             <div class="grp"><div class="gtxt"><b>{a.alias}</b><span class="faint">{a.isin || t('ISIN non presente nel file')}{a.exchange ? ` · ${t('borsa')} ${a.exchange}` : ''}</span></div>
-              <button class="btn sm primary" onclick={() => { linkTarget = a; linkOpen = true; }}>{t("Collega")}</button></div>
+              <span></span><button class="btn sm primary" onclick={() => { linkTarget = a; linkOpen = true; }}>{t("Collega")}</button></div>
           {/each}
         </div>
       </section>
-    {:else}
-      <div class="banner"><Icon name="info" /><div>{t("Tutti i titoli sono collegati a una borsa.")}</div></div>
     {/if}
     <div class="actions"><button class="btn" onclick={reset}>{t("Importa un altro file")}</button><span class="grow"></span><button class="btn primary" onclick={() => app.go({ name: 'overview' })}>{t("Vai alla panoramica")}<Icon name="arrow" size={15} /></button></div>
   </div>
@@ -317,8 +432,6 @@
   .formats { display: grid; gap: 8px; margin: 18px 0 22px; }
   .formats > div { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 12.5px; }
   .stack { display: grid; gap: 16px; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px 18px; }
-  .req { color: var(--loss); }
   .actions { display: flex; gap: 10px; align-items: center; }
   .grow { flex: 1; }
   .clip { max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -337,4 +450,31 @@
   .grp select { min-height: 32px; font-size: 13px; }
   .kinds { display: flex; gap: 6px; flex-wrap: wrap; padding: 12px 20px 0; }
   .q { width: 90px; text-align: right; }
+  .lead { margin: 0; font-size: 13.5px; color: var(--text-2); max-width: 78ch; line-height: 1.5; }
+  .hdrrow { display: flex; gap: 12px; align-items: center; padding: 12px 18px; }
+  .hdrrow label { font-size: 13px; font-weight: 600; white-space: nowrap; }
+  .hdrrow input { width: 76px; min-height: 34px; }
+  .hdrrow .clip { flex: 1; max-width: none; }
+  .summary { padding: 14px 20px; display: grid; gap: 12px; }
+  .sline { display: flex; gap: 8px 18px; align-items: center; flex-wrap: wrap; font-size: 13.5px; color: var(--text-2); }
+  .sline .file { display: inline-flex; gap: 6px; align-items: center; color: var(--gain); }
+  .sline .file b { color: var(--text); font-weight: 650; }
+  .link { border: 0; background: none; color: var(--accent); font-weight: 600; font-size: 13px; cursor: pointer; padding: 4px 0; }
+  .link:hover { text-decoration: underline; text-underline-offset: 3px; }
+  .acc { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .acc label { font-size: 13px; font-weight: 600; }
+  .acc select, .acc input { min-height: 34px; width: 240px; }
+  .sum { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .sum > div { display: grid; gap: 3px; padding: 16px 20px; border-right: 1px solid var(--line); min-width: 0; }
+  .sum > div:last-child { border-right: 0; }
+  .sum span { font-size: 12.5px; color: var(--text-2); }
+  .sum b { font-size: 24px; font-weight: 650; letter-spacing: -0.02em; }
+  .sum em { font-style: normal; font-size: 12px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 16px; }
+  .warnc { color: color-mix(in oklab, var(--warn) 75%, var(--text)); }
+  .recon { display: grid; gap: 10px; }
+  .rrow { display: flex; justify-content: space-between; gap: 16px; font-size: 14px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+  .rrow b { font-weight: 650; }
+  .chk { display: flex; gap: 8px; align-items: center; margin-top: 8px; font-size: 13px; font-weight: 560; }
+  .chk input { width: auto; min-height: 0; }
+  @media (max-width: 820px) { .sum { grid-template-columns: 1fr 1fr; } .sum > div:nth-child(2) { border-right: 0; } .sum > div:nth-child(-n+2) { border-bottom: 1px solid var(--line); } }
 </style>

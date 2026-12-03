@@ -2,7 +2,8 @@
   import { mtable } from '../ui/mtable';
   import { app } from '../stores/app.svelte';
   import { t, tk } from '../i18n/index.svelte';
-  import { simulateFire, simulatePac, requiredMonthly, xirr, type FireInput } from '../core/plan';
+  import { simulateFire, simulatePac, requiredMonthly, type FireInput } from '../core/plan';
+  import { PLAN_DEFAULTS, avgMonthly as avgMonthlyOf, loadPlan, moneyWeighted, type PlanParams } from '../core/planParams';
   import { compact, money, num, pct } from '../core/format';
   import { niceTicks, monotonePath } from '../core/smooth';
   import { today, toMs } from '../core/engine';
@@ -16,27 +17,12 @@
 
   const nowValue = $derived(Math.round(r.value));
   const nowCost = $derived(Math.round(r.invested));
-  const avgMonthly = $derived.by(() => {
-    const s = r.series; if (s.length < 2) return 0;
-    const end = s[s.length - 1], from = toMs(today()) - 365 * 864e5;
-    const start = s.find((p) => p.t >= from) || s[0];
-    const months = Math.max(1, (end.t - start.t) / (30.44 * 864e5));
-    return Math.max(0, Math.round((end.invested - start.invested) / months / 10) * 10);
-  });
-  const realReturn = $derived.by(() => {
-    const flows = r.deposits.map((d) => ({ d: d.d, v: -d.amount }));
-    if (!flows.length || r.value <= 0) return null;
-    flows.push({ d: today(), v: r.value });
-    const x = xirr(flows);
-    return x != null && Number.isFinite(x) && Math.abs(x) < 80 ? x : null;
-  });
+  const avgMonthly = $derived(avgMonthlyOf(r));
+  const realReturn = $derived(moneyWeighted(r));
 
-  interface Params { age: number; start: number | null; monthly: number | null; growth: number; spend: number; targetAge: number; horizon: number;
-    income: { from: number; monthly: number }[]; oneOff: { age: number; amount: number }[]; returns: [number, number, number]; inflation: number; withdrawal: number;
-    pacYears: number; pacRate: number; goal: number; goalYears: number }
-  const DEF: Params = { age: 35, start: null, monthly: null, growth: 0, spend: 2000, targetAge: 55, horizon: 95, income: [{ from: 67, monthly: 900 }], oneOff: [],
-    returns: [5, 7, 9], inflation: 2, withdrawal: 4, pacYears: 20, pacRate: 7, goal: 100000, goalYears: 10 };
-  function load(): Params { try { return { ...DEF, ...JSON.parse(app.settings.plan || '{}') }; } catch { return { ...DEF }; } }
+  type Params = PlanParams;
+  const DEF = PLAN_DEFAULTS;
+  function load(): Params { return loadPlan(app.settings.plan).p; }
   let p = $state<Params>(load());
   let saveTimer = 0;
   $effect(() => { const s = JSON.stringify(p); clearTimeout(saveTimer); saveTimer = window.setTimeout(() => app.saveSetting('plan', s), 500); });

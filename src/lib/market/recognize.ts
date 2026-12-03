@@ -21,7 +21,8 @@ async function listedCode(r: Listed): Promise<ListedCode | null> {
   const text = (await fetchText(url)).replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ');
   const code = text.match(/Codice Alfanumerico\s*([A-Z0-9]{1,12})\b/i)?.[1];
   if (!code) return null;
-  return { code: code.toUpperCase(), fund: text.match(/Valuta di Denominazione\s*([A-Z]{3})\b/)?.[1] ?? null };
+  const ter = text.match(/Commissioni totali annue\s*([\d.,]+)\s*%/i)?.[1];
+  return { code: code.toUpperCase(), fund: text.match(/Valuta di Denominazione\s*([A-Z]{3})\b/)?.[1] ?? null, ter: ter ? parseFloat(ter.replace(',', '.')) : null };
 }
 
 export function parseListings(html: string): Listing[] {
@@ -67,7 +68,7 @@ function fetchText(url: string, timeout = 15000): Promise<string> {
 }
 const fetchJson = async (url: string) => { const t = await fetchText(url); try { return JSON.parse(t); } catch { throw new NetError('risposta non valida'); } };
 
-const live: Net = {
+export const liveNet: Net = {
   lookup: async (q, start = 0) => parseLookup(await fetchJson(yurl.lookup(q, start))),
   search: async (q) => parseSearch(await fetchJson(yurl.search(q))),
   history: async (s, from, to) => parseChart(await fetchJson(yurl.history(s, from, to))),
@@ -80,7 +81,7 @@ const live: Net = {
 const demoHist = (s: string): Hist => ({
   bars: demoDaily(s).map((c) => ({ d: new Date(c.t).toISOString().slice(0, 10), o: c.o, h: c.h, l: c.l, c: c.c })), splits: [], currency: 'EUR', name: null,
 });
-const demo: Net = {
+export const demoNet: Net = {
   lookup: async (q) => { const hits = demoSearch(q).map((h) => ({ ...h, price: null })); return { hits, total: hits.length }; },
   search: async (q) => demoSearch(q).map((h) => ({ ...h, price: null })),
   history: async (s, from, to) => { const h = demoHist(s); return { ...h, bars: h.bars.filter((b) => b.d >= from && b.d <= to) }; },
@@ -88,5 +89,5 @@ const demo: Net = {
 };
 
 export function recognize(alias: string, trades: Tx[], ctx: Ctx): Promise<Suggestion | null> {
-  return identify(demoMode() ? demo : live, alias, trades, ctx);
+  return identify(demoMode() ? demoNet : liveNet, alias, trades, ctx);
 }

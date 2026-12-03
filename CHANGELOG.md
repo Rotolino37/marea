@@ -1,5 +1,15 @@
 # Changelog
 
+## [2026.12.1-beta.15] - 2026-12-03
+
+- Import, redesigned in five steps: File, Columns, Movements, Securities, Confirm. Nothing is saved before the final confirmation.
+  - A recognized file skips the column mapping and shows a one-line summary (format, file, count, period) with the account and an "Edit columns" link.
+  - Columns are grouped into When, How much, What, Security and Costs; each field shows the value from the first row, and missing required fields are highlighted.
+  - Securities: one row per name in the file, recognized automatically before importing. For each one you can set the exchange (one for all, then per security), ticker, ISIN and TER; changing the exchange looks the ticker up again by ISIN (Borsa Italiana, justETF). Every trade can be opened to correct price and fees, with the day's market range next to it. A global "fee per trade" covers files whose amount includes fees. Values that do not match the market data or the source (ISIN, TER, price outside the day's range) turn yellow but are accepted. Securities not found can be searched inline or left to link later.
+  - Confirm: what will be added, what is skipped, linked securities, and a cash reconciliation against the closing balance in the bank file (Fineco "Saldo Finale"). When they differ, an opening balance can be added.
+- Manual trades: "Add trade" in Instruments and Movements. Search or pick a security, exchange, ticker, ISIN, TER, date, quantity, price and fees; the price is checked against the day's range and the ISIN and TER against Borsa Italiana or justETF (yellow warning, value accepted). Optionally records the matching deposit or withdrawal. Each entry appears in the import history and can be undone.
+- Report, rebuilt: choose sections, period (since inception, year to date, last 12 months, single year) and account before printing; "Hide amounts" keeps only percentages. Sections: summary, value over time, composition with chart and legend, positions, path to financial independence with projection chart, savings plan, goal, returns, taxes (realized gains, offsettable losses with expiry, estimated tax), costs and dividends by year, movements of the period. Plan, savings plan and goal use the default parameters when not set, and say so. The PDF has page numbers and repeats table headers across pages.
+
 ## [2026.12.1-beta.14] - 2026-12-03
 
 - Instrument recognition: fixed the error that made small trades fail the price check. The import stores amount ÷ quantity as the unit price, fees included, and recognition treated it as the exact execution price. It is now treated as an amount with fees, so trades of a few shares match as well. Checked on a full Fineco statement through the app's own import: 18 names out of 19 recognised with certainty, none wrong.

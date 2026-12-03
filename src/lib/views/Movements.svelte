@@ -8,6 +8,8 @@
   import { deleteTx, updateTx } from '../data/repo';
   import Dialog from '../ui/Dialog.svelte';
   import Icon from '../ui/Icon.svelte';
+  import ManualTrade from '../ui/ManualTrade.svelte';
+  let manualOpen = $state(false);
 
   let q = $state('');
   let kind = $state<'' | Kind>('');
@@ -38,7 +40,9 @@
   }
 </script>
 
-<header class="page"><div><h1>{t("Movimenti")}</h1><p class="muted">{t('{n} movimenti nel database. Se un tipo è sbagliato correggilo qui: i calcoli si aggiornano subito.', { n: all.length })}</p></div></header>
+<header class="page"><div><h1>{t("Movimenti")}</h1><p class="muted">{t('{n} movimenti nel database. Se un tipo è sbagliato correggilo qui: i calcoli si aggiornano subito.', { n: all.length })}</p></div>
+  <button class="btn" onclick={() => (manualOpen = true)}><Icon name="plus" size={15} />{t('Aggiungi operazione')}</button></header>
+<ManualTrade bind:open={manualOpen} />
 
 {#if !all.length}
   <div class="card empty"><p class="muted">{t("Nessun movimento.")} <a href="#/import">{t("Importa un estratto conto")}</a></p></div>
@@ -81,7 +85,7 @@
 </Dialog>
 
 <style>
-  .page { margin-bottom: 20px; } .page p { margin-top: 4px; font-size: 13.5px; }
+  .page { margin-bottom: 20px; display: flex; gap: 16px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; } .page p { margin-top: 4px; font-size: 13.5px; }
   .filters { display: flex; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; align-items: center; }
   .filters input { width: 320px; }
   .grow { flex: 1; }

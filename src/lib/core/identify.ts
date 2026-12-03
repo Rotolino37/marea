@@ -4,7 +4,7 @@ import type { Tx } from './types';
 export interface Hit { symbol: string; name: string; exchange: string; type: string; price: number | null; isin?: string | null; fund?: string | null }
 export interface Hist { bars: Bar[]; splits: { date: string; ratio: number }[]; currency: string | null; name: string | null }
 export interface Listed { isin: string; mic: string; name: string }
-export interface ListedCode { code: string; fund: string | null }
+export interface ListedCode { code: string; fund: string | null; ter?: number | null }
 export interface Listing { mic: string; ticker: string; currency: string }
 
 export interface Net {

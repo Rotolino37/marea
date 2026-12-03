@@ -203,3 +203,17 @@ describe('prezzo calcolato dall’importazione', () => {
     expect(s?.matched).toBe(2);
   });
 });
+
+import { statementInfo } from '../src/lib/core/statement';
+describe('statementInfo', () => {
+  it('reads Fineco header', () => {
+    const g = [['Conto Corrente: 1'], ['Periodo Dal: 01/12/2024 Al: 01/12/2026'], [''], ['Saldo Finale: 1.119,43'], ['Data', 'Importo']];
+    expect(statementInfo(g, 4)).toEqual({ closing: 1119.43, from: '2024-12-01', to: '2026-12-01' });
+  });
+  it('reads balance in next cell', () => {
+    expect(statementInfo([['Closing balance', 250.5], ['Date', 'Amount']], 1).closing).toBe(250.5);
+  });
+  it('ignores notes without numbers', () => {
+    expect(statementInfo([['Nota: Il saldo finale del periodo considera solo i movimenti'], ['Data']], 1).closing).toBeNull();
+  });
+});

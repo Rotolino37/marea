@@ -290,3 +290,24 @@ export function decide(list: Scored[], gated = true): { best: Scored | null; con
   const alternatives = ok.filter((s) => { if (seen.has(s.symbol)) return false; seen.add(s.symbol); return true; }).slice(0, 5);
   return { best, confident, alternatives };
 }
+
+export interface TradeDetail { status: 'ok' | 'bad' | 'missing'; day: string | null; low: number | null; high: number | null; close: number | null; lo: number; hi: number }
+
+export function tradeDetails(trades: TradePoint[], bars: Bar[], shift: number, opts: Omit<CheckOpts, 'shifts' | 'closesOnly'> = {}): TradeDetail[] {
+  const splits = opts.splits || [];
+  const real = bars.filter((b) => !placeholder(b));
+  const byDate = new Map(real.map((b) => [b.d, b]));
+  return trades.map((t) => {
+    const [lo, hi] = priceRange(t);
+    const target = shift ? businessDaysBack(t.date, shift) : t.date;
+    const b = byDate.get(target);
+    const fx = b && opts.fx ? opts.fx(b.d) : 1;
+    if (!b || !fx) return { status: 'missing', day: target, low: null, high: null, close: null, lo, hi };
+    const k = splits.filter((s) => s.date > target).reduce((a, s) => a * s.ratio, 1);
+    const conv = (x: number) => (x * fx) / k;
+    const flat = b.h - b.l <= b.c * 1e-4;
+    const tol = (opts.fx ? 0.007 : 0) + (flat ? 0.008 : 0.003);
+    const L = conv(flat ? b.c : b.l) * (1 - tol), H = conv(flat ? b.c : b.h) * (1 + tol);
+    return { status: hi >= L && lo <= H ? 'ok' : 'bad', day: b.d, low: conv(b.l), high: conv(b.h), close: conv(b.c), lo, hi };
+  });
+}

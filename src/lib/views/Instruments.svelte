@@ -9,6 +9,8 @@
   import { exchangeOfSymbol } from '../core/markets';
   import { setTer, unlinkAlias, updateInstrument } from '../data/repo';
   import Icon from '../ui/Icon.svelte';
+  import ManualTrade from '../ui/ManualTrade.svelte';
+  let manualOpen = $state(false);
   import LinkDialog from '../ui/LinkDialog.svelte';
 
   const stats = $derived.by(() => {
@@ -41,7 +43,9 @@
 
 <header class="page">
   <div><h1>{t("Strumenti")}</h1><p class="muted">{t("Ogni titolo del tuo estratto conto va collegato al simbolo della borsa dove l'hai comprato: da lì arrivano prezzi e grafici.")}</p></div>
+  <button class="btn primary" onclick={() => (manualOpen = true)}><Icon name="plus" size={15} />{t('Aggiungi operazione')}</button>
 </header>
+<ManualTrade bind:open={manualOpen} />
 
 <div class="stack">
   {#if toLink}<div class="banner warn"><Icon name="alert" /><div><b>{toLink === 1 ? t('Un titolo in portafoglio non è collegato.') : t('{n} titoli in portafoglio non sono collegati.', { n: toLink })}</b> {t("Finché non lo colleghi, vale l'ultimo prezzo di acquisto.")}</div></div>{/if}
@@ -109,7 +113,7 @@
 <style>
   .ter { width: 76px; text-align: right; min-height: 30px; }
   .kind { margin-left: 8px; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 99px; background: var(--surface-2); border: 1px solid var(--line); color: var(--text-2); vertical-align: 1px; }
-  .page { margin-bottom: 20px; } .page p { margin-top: 4px; font-size: 13.5px; max-width: 80ch; }
+  .page { margin-bottom: 20px; display: flex; gap: 16px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; } .page p { margin-top: 4px; font-size: 13.5px; max-width: 80ch; }
   .stack { display: grid; gap: 18px; }
   .nm { font-weight: 600; }
   a.nm { color: inherit; }
