@@ -1,5 +1,13 @@
 # Changelog
 
+## [2026.12.1-beta.12] - 2026-12-03
+
+- Instrument recognition no longer fails as a whole when the price sources throttle requests:
+  - names already known are checked first with a single price request;
+  - the search widens in stages (Yahoo Finance, then Borsa Italiana, then justETF) and stops as soon as a match is certain;
+  - requests are spaced out, at most three at a time per site, retried after a rate limit or a temporary error, and reused across instruments.
+- "Verification details" under the recognition list shows, for every name, what was searched, which instruments were checked, how many trades matched and any network error.
+
 ## [2026.12.1-beta.11] - 2026-12-03
 
 - Instrument recognition is stricter: a match needs the prices and the name to agree.

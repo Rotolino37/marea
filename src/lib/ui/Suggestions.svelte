@@ -44,6 +44,15 @@
           </div>
         </div>
       {/each}
+      {#if app.recognizeLog.length && !app.recognizing}
+        <details class="log">
+          <summary>{t('Dettagli della verifica')}</summary>
+          {#each app.recognizeLog as l (l.alias)}
+            <div class="lg"><b>{l.alias}</b><span class={l.symbol ? 'okc' : 'noc'}>{l.symbol ?? t('non riconosciuto')}</span></div>
+            <pre>{l.lines.join('\n')}</pre>
+          {/each}
+        </details>
+      {/if}
       {#if ran && !app.recognizing && pending.length && !app.suggestions.length}
         <p class="muted pad">{t('Nessun titolo riconosciuto con certezza: collegali a mano con “Collega”.')}</p>
       {:else if ran && !app.recognizing && pending.length > app.suggestions.length && app.suggestions.length}
@@ -72,6 +81,11 @@
   .alt.none { display: block; }
   .acts-row .btn { justify-content: center; }
   .pad { padding: 8px 0; font-size: 13px; }
+  .log { margin-top: 8px; font-size: 12px; }
+  .log summary { cursor: pointer; color: var(--text-2); padding: 6px 0; }
+  .lg { display: flex; justify-content: space-between; gap: 12px; margin-top: 10px; }
+  .okc { color: var(--gain); } .noc { color: var(--warn); }
+  .log pre { margin: 4px 0 0; padding: 8px 10px; background: var(--surface-2); border-radius: var(--r-sm); white-space: pre-wrap; word-break: break-word; font-size: 11.5px; line-height: 1.45; color: var(--text-2); max-height: 220px; overflow: auto; }
   @media (max-width: 980px) {
     .row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'from state' 'to to' 'acts acts'; row-gap: 8px; }
     .from { grid-area: from; } .to { grid-area: to; } .state { grid-area: state; } .acts-row { grid-area: acts; grid-template-columns: minmax(0, 1fr) 96px; }

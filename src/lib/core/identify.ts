@@ -43,10 +43,21 @@ const addDays = (d: string, n: number) => new Date(Date.parse(d) + n * 864e5).to
 
 interface Cand { hit: Hit; names: string[]; fit: NameFit; source: 'known' | 'search' }
 
-export async function identify(net: Net, alias: string, trades: Tx[], ctx: Ctx): Promise<Suggestion | null> {
+function traced(net: Net, log: (m: string) => void): Net {
+  const wrap = <A extends unknown[], R>(name: string, fn: ((...a: A) => Promise<R>) | undefined) => fn && (async (...a: A) => {
+    try { return await fn.apply(net, a); } catch (err) { log(`! ${name}(${String(a[0]).slice(0, 60)}): ${(err as Error).message}`); throw err; }
+  });
+  return {
+    lookup: wrap('lookup', net.lookup)!, search: wrap('search', net.search)!, history: wrap('history', net.history)!, closes: wrap('closes', net.closes)!,
+    listed: wrap('borsa', net.listed), listedCode: wrap('borsa-scheda', net.listedCode), listings: wrap('justetf', net.listings),
+  };
+}
+
+export async function identify(rawNet: Net, alias: string, trades: Tx[], ctx: Ctx): Promise<Suggestion | null> {
   const log = ctx.log || (() => {});
+  const net = traced(rawNet, log);
   const pts = tradePoints(trades);
-  if (!pts.length) return null;
+  if (!pts.length) { log('nessuna operazione con quantità'); return null; }
   const isin = trades.find((t) => t.isin)?.isin || alias.match(/\b[A-Z]{2}[A-Z0-9]{9}\d\b/)?.[0] || null;
   const known = knownAlias(alias);
   const e = expandAlias(alias);
@@ -56,10 +67,11 @@ export async function identify(net: Net, alias: string, trades: Tx[], ctx: Ctx):
   const tierOf = (s: string) => (prefer.includes(suffixOf(s)) ? 0 : eurLike && EUR_SUFFIX.includes(suffixOf(s)) ? 1 : suffixOf(s) === '=' ? 9 : 2);
   const fitOf = (names: string[]): NameFit => names.map((n) => nameFit(e, n))
     .reduce((a, b) => (b.coverage > a.coverage || (b.coverage === a.coverage && b.score > a.score) ? b : a), { coverage: 0, issuerOk: false, score: -1 });
+  log(`ricerca: ${e.queries.slice(0, 3).join(' | ')}`);
 
   const pool = new Map<string, Cand>();
   const add = (h: Hit, source: 'known' | 'search' = 'search') => {
-    const type = h.type.toUpperCase();
+    const type = (h.type || '').toUpperCase();
     if (!FUND_TYPES.has(type) || !h.symbol) return;
     const cur = pool.get(h.symbol);
     const names = [...new Set([...(cur?.names || []), h.name].filter(Boolean))];
@@ -67,52 +79,6 @@ export async function identify(net: Net, alias: string, trades: Tx[], ctx: Ctx):
     pool.set(h.symbol, { hit, names, fit: fitOf(names), source: cur?.source === 'known' || source === 'known' ? 'known' : 'search' });
   };
   const good = (c: Cand) => c.fit.issuerOk && c.fit.coverage >= 0.5;
-  const strong = () => [...pool.values()].filter((c) => tierOf(c.hit.symbol) === 0 && good(c) && c.fit.coverage >= 0.75).length;
-
-  if (known) add({ symbol: known.symbol, name: known.name, exchange: '', type: 'ETF', price: null, isin: known.isin, fund: known.fund }, 'known');
-  if (isin) for (const h of await net.search(isin).catch(() => [] as Hit[])) add({ ...h, isin });
-  const tick = alias.trim();
-  if (/^[A-Z0-9]{1,6}(\.[A-Z]{1,3})?$/.test(tick)) for (const h of await net.search(tick).catch(() => [] as Hit[])) add(h);
-
-  const qs = e.queries;
-  for (const q of qs.slice(0, 2)) for (const h of await net.search(q).catch(() => [] as Hit[])) add(h);
-  let lookups = 0;
-  for (const q of qs) {
-    if (lookups >= 6 || (lookups >= 2 && strong() >= 2)) break;
-    for (let start = 0; start < 300; start += 100) {
-      lookups++;
-      const r = await net.lookup(q, start).catch(() => ({ hits: [] as Hit[], total: 0 }));
-      log(`lookup "${q}" @${start}: ${r.hits.length}/${r.total}`);
-      for (const h of r.hits) add(h);
-      if (start + 100 >= r.total || strong() >= 2 || q === e.issuer) break;
-    }
-  }
-
-  if (net.listed && prefer.includes('.MI')) {
-    const rows: Listed[] = [];
-    for (const q of [isin, ...qs.slice(0, 3)].filter((x): x is string => !!x)) {
-      const got = await net.listed(q).catch(() => [] as Listed[]);
-      for (const r of got) if (MIL_VENUES.test(r.mic) && !rows.some((x) => x.isin === r.isin)) rows.push(r);
-      if (rows.filter((r) => { const f = nameFit(e, r.name); return f.issuerOk && f.coverage >= 0.75; }).length >= 3) break;
-    }
-    const ranked = rows.map((r) => ({ r, f: nameFit(e, r.name) })).filter((x) => (isin && x.r.isin === isin) || (x.f.issuerOk && x.f.coverage >= 0.5))
-      .sort((a, b) => b.f.coverage - a.f.coverage || b.f.score - a.f.score).slice(0, 8);
-    for (const { r } of ranked) {
-      const code = net.listedCode ? await net.listedCode(r).catch(() => null) : null;
-      log(`borsa ${r.isin} ${r.mic} ${r.name}: ${code?.code ?? '-'}`);
-      if (code) add({ symbol: `${code.code}.MI`, name: r.name, exchange: 'MIL', type: /^(ETFP|ETCP)$/.test(r.mic) ? 'ETF' : 'EQUITY', price: null, isin: r.isin, fund: code.fund });
-    }
-  }
-
-  const homeBases = new Set([...pool.keys()].filter((k) => tierOf(k) === 0).map((k) => k.split('.')[0]));
-  const sib = [...pool.values()].filter((c) => tierOf(c.hit.symbol) !== 0 && good(c) && c.hit.symbol.includes('.') && !homeBases.has(c.hit.symbol.split('.')[0]))
-    .sort((a, b) => b.fit.coverage - a.fit.coverage || b.fit.score - a.fit.score).slice(0, 10);
-  for (const c of sib) {
-    const sym = c.hit.symbol.split('.')[0] + prefer[0];
-    if (pool.has(sym) || !prefer[0]) continue;
-    pool.set(sym, { ...c, hit: { ...c.hit, symbol: sym, price: null, exchange: '' } });
-    homeBases.add(sym.split('.')[0]);
-  }
 
   const last = pts.reduce((a, b) => (a.date > b.date ? a : b));
   const first = pts.reduce((a, b) => (a.date < b.date ? a : b));
@@ -126,8 +92,8 @@ export async function identify(net: Net, alias: string, trades: Tx[], ctx: Ctx):
     return p / unit <= band && unit / p <= band;
   };
 
-  const histCache = new Map<string, Promise<Hist | null>>();
   const from = addDays(first.date, -14);
+  const histCache = new Map<string, Promise<Hist | null>>();
   const hist = (s: string) => {
     let p = histCache.get(s);
     if (!p) { p = net.history(s, from, today).catch(() => null); histCache.set(s, p); }
@@ -153,38 +119,40 @@ export async function identify(net: Net, alias: string, trades: Tx[], ctx: Ctx):
   };
 
   const scored: (Scored & { cand: Cand; currency: string | null })[] = [];
+  const tried = new Set<string>();
   const verify = async (list: Cand[]) => {
-    await Promise.all(list.map(async (c) => {
-      if (scored.some((s) => s.symbol === c.hit.symbol)) return;
-      const h = await hist(c.hit.symbol);
-      if (!h || !h.bars.length) return;
-      let fx: ((d: string) => number | null) | undefined;
-      if (h.currency && h.currency !== acct) { const f = await fxFor(h.currency); if (!f) return; fx = f; }
-      const check = checkTrades(pts, h.bars, { splits: h.splits, fx, shifts: ctx.shifts });
-      const names = h.name ? [h.name, ...c.names] : c.names;
-      const fit = fitOf(names);
-      const name = h.name && h.name.length >= (c.hit.name || '').length ? h.name : c.hit.name || h.name || c.hit.symbol;
-      log(`  ${c.hit.symbol} ${h.currency} ${check.matched}/${check.total} miss ${check.missing} dev ${(check.avgDev * 100).toFixed(2)}% shift ${check.shift} cov ${fit.coverage.toFixed(2)} iss ${fit.issuerOk} "${name}"`);
-      scored.push({ symbol: c.hit.symbol, name, check, tier: tierOf(c.hit.symbol), fit, cand: c, currency: h.currency });
-    }));
+    const todo = list.filter((c) => !tried.has(c.hit.symbol));
+    for (const c of todo) tried.add(c.hit.symbol);
+    for (let i = 0; i < todo.length; i += 4) {
+      await Promise.all(todo.slice(i, i + 4).map(async (c) => {
+        const h = await hist(c.hit.symbol);
+        if (!h || !h.bars.length) { log(`  ${c.hit.symbol}: storico non disponibile`); return; }
+        let fx: ((d: string) => number | null) | undefined;
+        if (h.currency && h.currency !== acct) { const f = await fxFor(h.currency); if (!f) { log(`  ${c.hit.symbol}: cambio ${h.currency} non disponibile`); return; } fx = f; }
+        const check = checkTrades(pts, h.bars, { splits: h.splits, fx, shifts: ctx.shifts });
+        const fit = fitOf(h.name ? [h.name, ...c.names] : c.names);
+        const name = h.name && h.name.length >= (c.hit.name || '').length ? h.name : c.hit.name || h.name || c.hit.symbol;
+        log(`  ${c.hit.symbol} ${h.currency ?? ''} prezzi ${check.matched}/${check.total}${check.missing ? ` (senza dati ${check.missing})` : ''} T+${check.shift} nome ${Math.round(fit.coverage * 100)}%${fit.issuerOk ? '' : ' emittente diverso'} · ${name}`);
+        scored.push({ symbol: c.hit.symbol, name, check, tier: tierOf(c.hit.symbol), fit, cand: c, currency: h.currency });
+      }));
+    }
   };
 
   const screen = async (list: Cand[], keep: number): Promise<Cand[]> => {
-    if (list.length <= keep) return list;
+    const fresh = list.filter((c) => !tried.has(c.hit.symbol));
+    if (fresh.length <= keep) return fresh;
     const span = (Date.parse(today) - Date.parse(first.date)) / 3.156e10;
     const range = span > 4.5 ? '10y' : span > 1.8 ? '5y' : '2y';
     const out: { c: Cand; r: number; dev: number }[] = [];
-    for (let i = 0; i < list.length; i += 20) {
-      const part = list.slice(i, i + 20);
+    for (let i = 0; i < fresh.length; i += 20) {
+      const part = fresh.slice(i, i + 20);
       const got = await net.closes(part.map((c) => c.hit.symbol), range).catch(() => null);
       for (const c of part) {
-        if (!got) { out.push({ c, r: 0.5, dev: 0.5 }); continue; }
-        const h = got[c.hit.symbol];
-        if (!h || !h.bars.length) continue;
-        if (h.currency && h.currency !== acct) { out.push({ c, r: 0.5, dev: 0.5 }); continue; }
+        const h = got?.[c.hit.symbol];
+        if (!h || !h.bars.length || (h.currency && h.currency !== acct)) { out.push({ c, r: 0.5, dev: 0.5 }); continue; }
         const k = checkTrades(pts, h.bars, { closesOnly: true, splits: h.splits, shifts: ctx.shifts });
         const n = k.total - k.missing;
-        out.push({ c, r: n ? k.matched / n : 0, dev: k.avgDev });
+        out.push({ c, r: n ? k.matched / n : 0.5, dev: k.avgDev });
       }
     }
     return out.filter((x) => x.r >= 0.5).sort((a, b) => b.r - a.r || a.dev - b.dev || b.c.fit.coverage - a.c.fit.coverage).slice(0, keep).map((x) => x.c);
@@ -203,24 +171,82 @@ export async function identify(net: Net, alias: string, trades: Tx[], ctx: Ctx):
       alternatives: alternatives.map((a) => ({ symbol: a.symbol, name: a.name, matched: a.check.matched, total: a.check.total, avgDev: a.check.avgDev })),
     };
   };
-
+  const done = () => { const r = result(); if (r?.confident) log(`→ ${r.symbol}`); return r?.confident ? r : null; };
   const ordered = (tier: number) => [...pool.values()]
     .filter((c) => tierOf(c.hit.symbol) === tier && plausible(c) && c.fit.issuerOk && (c.source === 'known' || c.fit.coverage >= 0.34))
     .sort((a, b) => +(b.source === 'known') - +(a.source === 'known') || b.fit.coverage - a.fit.coverage || b.fit.score - a.fit.score);
-  for (const tier of e.issuer ? [0, 1] : [0, 1, 2]) {
-    await verify(await screen(ordered(tier).slice(0, 40), tier === 0 ? 12 : 8));
-    const r = result();
-    if (r?.confident) return r;
+  const round = async (keep0: number, keep1: number) => {
+    await verify(await screen(ordered(0).slice(0, 40), keep0));
+    let r = done();
+    if (r) return r;
+    for (const t of e.issuer ? [1] : [1, 2]) { await verify(await screen(ordered(t).slice(0, 30), keep1)); r = done(); if (r) return r; }
+    return null;
+  };
+
+  if (known) {
+    add({ symbol: known.symbol, name: known.name, exchange: '', type: 'ETF', price: null, isin: known.isin, fund: known.fund }, 'known');
+    await verify([pool.get(known.symbol)!]);
+    const r = done();
+    if (r) return r;
   }
-  let r = result();
-  if (r?.confident) return r;
+
+  if (isin) for (const h of await net.search(isin).catch(() => [] as Hit[])) add({ ...h, isin });
+  const tick = alias.trim();
+  if (/^[A-Z0-9]{1,6}(\.[A-Z]{1,3})?$/.test(tick)) for (const h of await net.search(tick).catch(() => [] as Hit[])) add(h);
+  const qs = e.queries;
+  if (qs[0]) {
+    for (const h of await net.search(qs[0]).catch(() => [] as Hit[])) add(h);
+    const r0 = await net.lookup(qs[0]).catch(() => ({ hits: [] as Hit[], total: 0 }));
+    for (const h of r0.hits) add(h);
+  }
+  { const r = await round(6, 4); if (r) return r; }
+
+  const strong = () => [...pool.values()].filter((c) => tierOf(c.hit.symbol) === 0 && good(c) && c.fit.coverage >= 0.75).length;
+  if (qs[1]) for (const h of await net.search(qs[1]).catch(() => [] as Hit[])) add(h);
+  let lookups = 1;
+  for (const q of qs) {
+    if (lookups >= 6 || strong() >= 3) break;
+    for (let start = q === qs[0] ? 100 : 0; start < 300; start += 100) {
+      lookups++;
+      const res = await net.lookup(q, start).catch(() => ({ hits: [] as Hit[], total: 0 }));
+      for (const h of res.hits) add(h);
+      if (start + 100 >= res.total || strong() >= 3 || q === e.issuer) break;
+    }
+  }
+
+  if (net.listed && prefer.includes('.MI')) {
+    const rows: Listed[] = [];
+    for (const q of [isin, ...qs.slice(0, 3)].filter((x): x is string => !!x)) {
+      const got = await net.listed(q).catch(() => [] as Listed[]);
+      for (const r of got) if (MIL_VENUES.test(r.mic) && !rows.some((x) => x.isin === r.isin)) rows.push(r);
+      if (rows.filter((r) => { const f = nameFit(e, r.name); return f.issuerOk && f.coverage >= 0.75; }).length >= 3) break;
+    }
+    const ranked = rows.map((r) => ({ r, f: nameFit(e, r.name) })).filter((x) => (isin && x.r.isin === isin) || (x.f.issuerOk && x.f.coverage >= 0.5))
+      .sort((a, b) => b.f.coverage - a.f.coverage || b.f.score - a.f.score).slice(0, 6);
+    for (const { r } of ranked) {
+      const code = net.listedCode ? await net.listedCode(r).catch(() => null) : null;
+      log(`borsa ${r.isin} ${r.name}: ${code?.code ?? '-'}`);
+      if (code) add({ symbol: `${code.code}.MI`, name: r.name, exchange: 'MIL', type: /^(ETFP|ETCP)$/.test(r.mic) ? 'ETF' : 'EQUITY', price: null, isin: r.isin, fund: code.fund });
+    }
+  }
+
+  const homeBases = new Set([...pool.keys()].filter((k) => tierOf(k) === 0).map((k) => k.split('.')[0]));
+  const sib = [...pool.values()].filter((c) => tierOf(c.hit.symbol) !== 0 && good(c) && c.hit.symbol.includes('.') && !homeBases.has(c.hit.symbol.split('.')[0]))
+    .sort((a, b) => b.fit.coverage - a.fit.coverage || b.fit.score - a.fit.score).slice(0, 8);
+  for (const c of sib) {
+    const sym = c.hit.symbol.split('.')[0] + prefer[0];
+    if (pool.has(sym) || !prefer[0]) continue;
+    pool.set(sym, { ...c, hit: { ...c.hit, symbol: sym, price: null, exchange: '' } });
+    homeBases.add(sym.split('.')[0]);
+  }
+  { const r = await round(10, 6); if (r) return r; }
 
   if (net.listings) {
-    const isins = [...new Set([...pool.values()].filter((c) => c.hit.isin && good(c) && !scored.some((s) => s.symbol === c.hit.symbol && s.check.total))
-      .sort((a, b) => b.fit.coverage - a.fit.coverage || b.fit.score - a.fit.score).map((c) => c.hit.isin!))].slice(0, 3);
+    const isins = [...new Set([...pool.values()].filter((c) => c.hit.isin && good(c) && !scored.some((s) => s.symbol === c.hit.symbol))
+      .sort((a, b) => b.fit.coverage - a.fit.coverage || b.fit.score - a.fit.score).map((c) => c.hit.isin!))].slice(0, 2);
     for (const id of isins) {
       const base = [...pool.values()].find((c) => c.hit.isin === id)!;
-      const ls = await net.listings(id).catch(() => [] as Awaited<ReturnType<NonNullable<Net['listings']>>>);
+      const ls = await net.listings(id).catch(() => [] as Listing[]);
       log(`justetf ${id}: ${ls.map((l) => `${l.mic}:${l.ticker}`).join(' ')}`);
       for (const l of ls) {
         const suf = MIC_SUFFIX[l.mic];
@@ -228,21 +254,20 @@ export async function identify(net: Net, alias: string, trades: Tx[], ctx: Ctx):
         add({ symbol: l.ticker + suf, name: base.names[0] || base.hit.name, exchange: l.mic, type: base.hit.type, price: null, isin: id, fund: base.hit.fund });
       }
     }
-    const fresh = [...pool.values()].filter((c) => c.hit.isin && isins.includes(c.hit.isin) && tierOf(c.hit.symbol) <= 1 && !scored.some((s) => s.symbol === c.hit.symbol));
-    await verify(fresh.slice(0, 8));
-    r = result();
-    if (r?.confident) return r;
+    { const r = await round(6, 6); if (r) return r; }
   }
-  if (r || !e.issuer) return r;
 
-  for (let start = 0; start < 500; start += 100) {
-    const res = await net.lookup(e.issuer, start).catch(() => ({ hits: [] as Hit[], total: 0 }));
-    log(`broad "${e.issuer}" @${start}: ${res.hits.length}/${res.total}`);
-    for (const h of res.hits) add(h);
-    if (start + 100 >= res.total) break;
+  if (e.issuer && !result()) {
+    for (let start = 0; start < 300; start += 100) {
+      const res = await net.lookup(e.issuer, start).catch(() => ({ hits: [] as Hit[], total: 0 }));
+      for (const h of res.hits) add(h);
+      if (start + 100 >= res.total) break;
+    }
+    const wide = [...pool.values()].filter((c) => tierOf(c.hit.symbol) <= 1 && good(c) && plausible(c))
+      .sort((a, b) => b.fit.coverage - a.fit.coverage || b.fit.score - a.fit.score);
+    await verify(await screen(wide.slice(0, 40), 6));
   }
-  const wide = [...pool.values()].filter((c) => tierOf(c.hit.symbol) <= 1 && good(c) && plausible(c) && !scored.some((s) => s.symbol === c.hit.symbol))
-    .sort((a, b) => b.fit.coverage - a.fit.coverage || b.fit.score - a.fit.score);
-  await verify(await screen(wide.slice(0, 40), 6));
-  return result();
+  const r = result();
+  log(r ? `→ ${r.symbol} (da verificare)` : '→ nessun titolo coerente');
+  return r;
 }

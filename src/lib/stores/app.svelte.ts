@@ -53,6 +53,7 @@ class AppState {
   suggestions = $state<Suggestion[]>([]);
   recognizing = $state(false);
   recognizeProgress = $state<{ done: number; total: number } | null>(null);
+  recognizeLog = $state<{ alias: string; symbol: string | null; lines: string[] }[]>([]);
   marketBusy = $state(false);
   marketError = $state<string | null>(null);
   lastUpdate = $state(0);
@@ -63,7 +64,7 @@ class AppState {
   settingsOpen = $state(false);
   update = $state<UpdateInfo | null>(null);
   updateOpen = $state(false);
-  version = $state('2026.12.1-beta.11');
+  version = $state('2026.12.1-beta.12');
   clock = $state(Date.now());
 
   get displayCurrency(): 'EUR' | 'USD' { return this.settings.display_currency === 'USD' ? 'USD' : 'EUR'; }
@@ -336,14 +337,21 @@ class AppState {
         .sort((a, b) => b.tx.length - a.tx.length);
       const out: Suggestion[] = [];
       let shifts: number[] | undefined;
+      const logs: { alias: string; symbol: string | null; lines: string[] }[] = [];
+      this.recognizeLog = [];
       this.recognizeProgress = { done: 0, total: groups.length };
       for (const g of groups) {
         const ex = exchangeByCode(g.tx.find((t) => t.exchange)?.exchange);
         const exSuf = ex ? (ex.id === 'TDG' || ex.id === 'XETRA' ? '.DE' : ex.suffix) : null;
         const prefer = exSuf != null ? [exSuf, ...home.filter((h) => h !== exSuf)] : home;
         const acct = g.tx[0]?.currency || 'EUR';
-        let s = await recognize(g.alias, g.tx, { prefer, acct, shifts }).catch(() => null);
-        if (!s && shifts) s = await recognize(g.alias, g.tx, { prefer, acct }).catch(() => null);
+        const lines: string[] = [];
+        const log = (m: string) => { lines.push(m); };
+        const fail = (e: unknown) => { log(`errore: ${(e as Error)?.message ?? e}`); return null; };
+        let s = await recognize(g.alias, g.tx, { prefer, acct, shifts, log }).catch(fail);
+        if (!s && shifts) { log(`nuovo tentativo senza T+${shifts[0]}`); s = await recognize(g.alias, g.tx, { prefer, acct, log }).catch(fail); }
+        logs.push({ alias: g.alias, symbol: s?.symbol ?? null, lines });
+        this.recognizeLog = [...logs];
         if (s) {
           out.push(s);
           this.suggestions = [...out];
