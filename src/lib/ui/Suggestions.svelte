@@ -17,10 +17,10 @@
   <section class="card sug">
     <div class="card-h">
       <div><h2>{t('Riconoscimento automatico')}</h2>
-        <p class="hint">{t('Cerco ogni titolo per ISIN e nome, poi confronto i prezzi che hai pagato con le chiusure di quel giorno su ogni borsa candidata.')}</p></div>
+        <p class="hint">{t('Ogni titolo viene cercato per ISIN e per nome, anche abbreviato come nell’estratto conto; poi ogni operazione viene confrontata con minimo e massimo reali di quel giorno, commissioni e giorni di valuta compresi.')}</p></div>
       <div class="acts">
         {#if app.suggestions.length > 1}<button class="btn primary sm" onclick={() => app.acceptSuggestions(app.suggestions)}><Icon name="check" size={14} />{t('Conferma tutti')}</button>{/if}
-        <button class="btn sm" onclick={run} disabled={app.recognizing}><Icon name="search" size={14} />{app.recognizing ? t('Verifica in corso…') : ran ? t('Riprova') : t('Riconosci automaticamente')}</button>
+        <button class="btn sm" onclick={run} disabled={app.recognizing}><Icon name="search" size={14} />{app.recognizing ? (app.recognizeProgress ? t('Verifica {a} di {b}…', { a: Math.min(app.recognizeProgress.done + 1, app.recognizeProgress.total), b: app.recognizeProgress.total }) : t('Verifica in corso…')) : ran ? t('Riprova') : t('Riconosci automaticamente')}</button>
       </div>
     </div>
     <div class="list">
@@ -29,8 +29,15 @@
         <div class="row">
           <div class="from"><span class="faint">{t('Nel tuo estratto conto')}</span><b>{s.alias}</b></div>
           <Icon name="arrow" size={16} />
-          <div class="to"><b>{s.name}</b><span class="faint num">{s.symbol}{ex ? ` · ${t(ex.name)}` : ''}{s.isin ? ` · ${s.isin}` : ''}</span></div>
-          <span class="tag {s.matched === s.total ? 'up' : 'warn'}" title={t('Scarto medio fra prezzo pagato e chiusura: {x}%', { x: num(s.avgDev * 100, 1) })}>{t('{a} operazioni su {b} coerenti', { a: s.matched, b: s.total })}</span>
+          <div class="to"><b>{s.name}</b><span class="faint num">{s.symbol}{ex ? ` · ${t(ex.name)}` : ''}{s.isin ? ` · ${s.isin}` : ''}</span>
+            {#if s.alternatives.length}
+              <select class="alt" aria-label={t('Altri titoli compatibili con {x}', { x: s.alias })} value={s.symbol} onchange={(e) => app.chooseAlternative(s.alias, (e.currentTarget as HTMLSelectElement).value)}>
+                <option value={s.symbol}>{s.symbol}</option>
+                {#each s.alternatives as a (a.symbol)}<option value={a.symbol}>{a.symbol} · {a.name} · {a.matched}/{a.total}</option>{/each}
+              </select>
+            {/if}
+          </div>
+          <span class="tag {s.confident ? 'up' : 'warn'}" title={t('Scarto medio dal prezzo di mercato: {x}%', { x: num(s.avgDev * 100, 2) })}>{s.confident ? t('{a} operazioni su {b} coerenti', { a: s.matched, b: s.total }) : t('Da verificare · {a} su {b}', { a: s.matched, b: s.total })}</span>
           <button class="btn sm" onclick={() => app.acceptSuggestions([s])}>{t('Conferma')}</button>
         </div>
       {/each}
@@ -53,4 +60,5 @@
   .from, .to { display: grid; min-width: 0; color: var(--text); }
   .from span, .to span { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pad { padding: 8px 0; font-size: 13px; }
+  .alt { margin-top: 4px; max-width: 100%; font-size: 12px; padding: 3px 6px; }
 </style>

@@ -6,7 +6,7 @@ import type { Opened } from './access.svelte';
 import type { VaultHeader } from '../data/vault';
 import { linkAlias, loadAll, loadSplits, setSetting, type Profile } from '../data/repo';
 import type { Suggestion } from '../market/recognize';
-import { t } from '../i18n/index.svelte';
+import { i18n, t } from '../i18n/index.svelte';
 import { compareVersions, isPrerelease, newerVersion } from '../core/version';
 import { demoMode, getHistory, getQuote, invalidateQuotes } from '../market/service';
 
@@ -52,6 +52,7 @@ class AppState {
   splits = $state<Record<string, Record<string, number>>>({});
   suggestions = $state<Suggestion[]>([]);
   recognizing = $state(false);
+  recognizeProgress = $state<{ done: number; total: number } | null>(null);
   marketBusy = $state(false);
   marketError = $state<string | null>(null);
   lastUpdate = $state(0);
@@ -62,7 +63,7 @@ class AppState {
   settingsOpen = $state(false);
   update = $state<UpdateInfo | null>(null);
   updateOpen = $state(false);
-  version = $state('2026.12.1-beta.9');
+  version = $state('2026.12.1-beta.10');
   clock = $state(Date.now());
 
   get displayCurrency(): 'EUR' | 'USD' { return this.settings.display_currency === 'USD' ? 'USD' : 'EUR'; }
@@ -311,26 +312,64 @@ class AppState {
     return [...new Set(this.tx.filter((t) => t.alias && (t.kind === 'buy' || t.kind === 'sell') && !linked.has(t.alias)).map((t) => t.alias!))];
   }
 
+  homeSuffixes(): string[] {
+    const count = new Map<string, number>();
+    for (const i of this.instruments) {
+      const suf = i.symbol.includes('.') ? i.symbol.slice(i.symbol.lastIndexOf('.')) : '';
+      if (suf && !i.symbol.includes('=')) count.set(suf, (count.get(suf) || 0) + 1);
+    }
+    const fromInst = [...count.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => k);
+    const fmt = this.imports.map((i) => i.format).filter(Boolean) as string[];
+    const fromFmt = fmt.some((f) => f === 'fineco' || f === 'directa') ? ['.MI'] : fmt.some((f) => f === 'scalable' || f === 'traderepublic') ? ['.DE'] : fmt.includes('revolut') ? [''] : [];
+    const byLang: Record<string, string> = { it: '.MI', de: '.DE', fr: '.PA', es: '.MC', en: '.MI' };
+    return [...new Set([...fromInst, ...fromFmt, byLang[i18n.lang] ?? '.MI'])];
+  }
+
   async recognizeAll(): Promise<Suggestion[]> {
     if (this.recognizing) return this.suggestions;
     this.recognizing = true;
     try {
       const { recognize } = await import('../market/recognize');
-      const prefer = [...new Set(this.instruments.map((i) => (i.symbol.includes('.') ? i.symbol.slice(i.symbol.lastIndexOf('.')) : '')).filter(Boolean))];
-      if (!prefer.length) prefer.push('.MI');
+      const { exchangeByCode } = await import('../core/markets');
+      const home = this.homeSuffixes();
+      const groups = this.unlinkedAliases().map((alias) => ({ alias, tx: this.tx.filter((t) => t.alias === alias) }))
+        .sort((a, b) => b.tx.length - a.tx.length);
       const out: Suggestion[] = [];
-      for (const alias of this.unlinkedAliases()) {
-        const s = await recognize(alias, this.tx.filter((t) => t.alias === alias), prefer);
-        if (s) out.push(s);
+      let shifts: number[] | undefined;
+      this.recognizeProgress = { done: 0, total: groups.length };
+      for (const g of groups) {
+        const ex = exchangeByCode(g.tx.find((t) => t.exchange)?.exchange);
+        const exSuf = ex ? (ex.id === 'TDG' || ex.id === 'XETRA' ? '.DE' : ex.suffix) : null;
+        const prefer = exSuf != null ? [exSuf, ...home.filter((h) => h !== exSuf)] : home;
+        const acct = g.tx[0]?.currency || 'EUR';
+        let s = await recognize(g.alias, g.tx, { prefer, acct, shifts }).catch(() => null);
+        if (!s && shifts) s = await recognize(g.alias, g.tx, { prefer, acct }).catch(() => null);
+        if (s) {
+          out.push(s);
+          this.suggestions = [...out];
+          if (!shifts && s.confident && s.total >= 3) shifts = [s.shift];
+        }
+        this.recognizeProgress = { done: this.recognizeProgress.done + 1, total: groups.length };
       }
       this.suggestions = out;
       return out;
-    } finally { this.recognizing = false; }
+    } finally { this.recognizing = false; this.recognizeProgress = null; }
+  }
+
+  async chooseAlternative(alias: string, symbol: string) {
+    const s = this.suggestions.find((x) => x.alias === alias);
+    const alt = s?.alternatives.find((a) => a.symbol === symbol);
+    if (!s || !alt) return;
+    const prev = { symbol: s.symbol, name: s.name, matched: s.matched, total: s.total, avgDev: s.avgDev };
+    this.suggestions = this.suggestions.map((x) => x.alias !== alias ? x : {
+      ...x, symbol: alt.symbol, name: alt.name, matched: alt.matched, total: alt.total, avgDev: alt.avgDev, isin: null, fund: null, confident: false,
+      alternatives: [prev, ...x.alternatives.filter((a) => a.symbol !== symbol)],
+    });
   }
 
   async acceptSuggestions(list: Suggestion[]) {
     for (const s of list) {
-      await linkAlias(this.db!, s.alias, { symbol: s.symbol, name: s.name, isin: s.isin, fund_currency: s.fund, type: s.type, exchange: null });
+      await linkAlias(this.db!, s.alias, { symbol: s.symbol, name: s.name, isin: s.isin, fund_currency: s.fund, type: s.type, exchange: null, currency: s.currency });
     }
     const done = new Set(list.map((s) => s.alias));
     this.suggestions = this.suggestions.filter((s) => !done.has(s.alias));

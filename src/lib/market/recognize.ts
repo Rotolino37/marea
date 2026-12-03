@@ -1,70 +1,48 @@
-import type { Series } from '../core/engine';
-import { exchangeByCode, exchangeOfSymbol } from '../core/markets';
-import { checkTrades, knownAlias, pickBest, searchName, type Scored } from '../core/recognize';
+import { identify, type Ctx, type Hist, type Listed, type ListedCode, type Net, type Suggestion } from '../core/identify';
 import type { Tx } from '../core/types';
-import { demoDaily } from './demo';
-import { demoMode, searchSymbols } from './service';
-import * as yahoo from './yahoo';
+import { parseChart, parseLookup, parseSearch, parseSpark, yurl } from '../core/ydata';
+import { demoDaily, demoSearch } from './demo';
+import { getJson, getText } from './http';
+import { demoMode } from './service';
 
-export interface Suggestion {
-  alias: string; symbol: string; name: string; isin: string | null; fund: string | null; type: string | null;
-  matched: number; total: number; avgDev: number; confident: boolean; source: 'known' | 'search';
+export type { Suggestion } from '../core/identify';
+
+function parseListed(html: string): Listed[] {
+  const out: Listed[] = [];
+  const re = /scheda\.html\?code=([A-Z]{2}[A-Z0-9]{9}\d)(?:&amp;|&)mic=([A-Z0-9]*)[^"]*"[^>]*?title="([^"]+)"/g;
+  for (let m; (m = re.exec(html)); ) if (!out.some((x) => x.isin === m![1] && x.mic === m![2])) out.push({ isin: m[1], mic: m[2], name: m[3] });
+  return out;
 }
 
-const closes = new Map<string, Promise<Series>>();
-function dailyCloses(symbol: string): Promise<Series> {
-  let p = closes.get(symbol);
-  if (!p) {
-    p = demoMode()
-      ? Promise.resolve(demoDaily(symbol).map((c) => [new Date(c.t).toISOString().slice(0, 10), c.c] as [string, number]))
-      : yahoo.chart(symbol, '10y', '1d').then((r) => {
-          const off = (r.meta.gmtoffset || 0) * 1000;
-          return r.candles.map((c) => [new Date(c.t + off).toISOString().slice(0, 10), c.c] as [string, number]);
-        });
-    p.catch(() => closes.delete(symbol));
-    closes.set(symbol, p);
-  }
-  return p;
+async function listedCode(r: Listed): Promise<ListedCode | null> {
+  const url = /^(ETFP|ETCP)$/.test(r.mic)
+    ? `https://www.borsaitaliana.it/borsa/${r.mic === 'ETCP' ? 'etc-etn' : 'etf'}/scheda/${r.isin}-${r.mic}.html?lang=it`
+    : `https://www.borsaitaliana.it/borsa/azioni/scheda/${r.isin}.html?lang=it`;
+  const text = (await getText(url)).replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ');
+  const code = text.match(/Codice Alfanumerico\s*([A-Z0-9]{1,12})\b/i)?.[1];
+  if (!code) return null;
+  return { code: code.toUpperCase(), fund: text.match(/Valuta di Denominazione\s*([A-Z]{3})\b/)?.[1] ?? null };
 }
 
-export async function recognize(alias: string, trades: Tx[], preferSuffixes: string[]): Promise<Suggestion | null> {
-  const points = trades.filter((t) => t.quantity && t.quantity > 0 && (t.kind === 'buy' || t.kind === 'sell'))
-    .map((t) => ({ date: t.date, unit: Math.abs(t.amount) / t.quantity! }));
-  if (!points.length) return null;
-  const isin = trades.find((t) => t.isin)?.isin || null;
-  const exCode = trades.find((t) => t.exchange)?.exchange || null;
-  const prefEx = exchangeByCode(exCode);
-  const known = knownAlias(alias);
+const live: Net = {
+  lookup: async (q, start = 0) => parseLookup(await getJson(yurl.lookup(q, start))),
+  search: async (q) => parseSearch(await getJson(yurl.search(q))),
+  history: async (s, from, to) => parseChart(await getJson(yurl.history(s, from, to))),
+  closes: async (symbols, range) => parseSpark(await getJson(yurl.closes(symbols, range))),
+  listedCode,
+  listed: async (q) => parseListed(await getText(`https://www.borsaitaliana.it/borsa/searchengine/search.html?q=${encodeURIComponent(q)}&lang=it`)),
+};
 
-  const cands = new Map<string, { name: string; type: string | null; source: 'known' | 'search' }>();
-  if (known) cands.set(known.symbol, { name: known.name, type: 'ETF', source: 'known' });
-  const queries = [known?.isin, isin, searchName(alias)].filter((q): q is string => !!q && q.length > 2);
-  for (const q of [...new Set(queries)]) {
-    try {
-      for (const h of (await searchSymbols(q)).slice(0, 8)) {
-        if (!['ETF', 'EQUITY', 'MUTUALFUND'].includes(h.type)) continue;
-        if (!cands.has(h.symbol)) cands.set(h.symbol, { name: h.name, type: h.type, source: 'search' });
-      }
-    } catch {}
-    if (cands.size >= 10) break;
-  }
+const demoHist = (s: string): Hist => ({
+  bars: demoDaily(s).map((c) => ({ d: new Date(c.t).toISOString().slice(0, 10), o: c.o, h: c.h, l: c.l, c: c.c })), splits: [], currency: 'EUR', name: null,
+});
+const demo: Net = {
+  lookup: async (q) => { const hits = demoSearch(q).map((h) => ({ ...h, price: null })); return { hits, total: hits.length }; },
+  search: async (q) => demoSearch(q).map((h) => ({ ...h, price: null })),
+  history: async (s, from, to) => { const h = demoHist(s); return { ...h, bars: h.bars.filter((b) => b.d >= from && b.d <= to) }; },
+  closes: async (symbols) => Object.fromEntries(symbols.map((s) => [s, demoHist(s)])),
+};
 
-  const scored: (Scored & { meta: { name: string; type: string | null; source: 'known' | 'search' } })[] = [];
-  await Promise.all([...cands.entries()].slice(0, 10).map(async ([symbol, meta]) => {
-    try {
-      const s = await dailyCloses(symbol);
-      const ex = exchangeOfSymbol(symbol);
-      const suffix = symbol.includes('.') ? symbol.slice(symbol.lastIndexOf('.')) : '';
-      const preferred = (prefEx && ex?.id === prefEx.id) || (!prefEx && preferSuffixes.includes(suffix));
-      scored.push({ symbol, name: meta.name, check: checkTrades(points, s), preferred: !!preferred, meta });
-    } catch {}
-  }));
-  const { best, confident } = pickBest(scored);
-  if (!best) return null;
-  const m = scored.find((x) => x.symbol === best.symbol)!.meta;
-  return {
-    alias, symbol: best.symbol, name: best.name, isin: known?.isin || isin, fund: known?.fund || null,
-    type: m.type === 'EQUITY' ? 'Azione' : m.type === 'ETF' ? 'ETF' : m.type,
-    matched: best.check.matched, total: best.check.total, avgDev: best.check.avgDev, confident, source: m.source,
-  };
+export function recognize(alias: string, trades: Tx[], ctx: Ctx): Promise<Suggestion | null> {
+  return identify(demoMode() ? demo : live, alias, trades, ctx);
 }

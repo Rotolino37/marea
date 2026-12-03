@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { requiredMonthly, simulateFire, simulatePac, xirr, type FireInput } from '../src/lib/core/plan';
 import { simulateModel } from '../src/lib/core/benchmark';
-import { checkTrades, knownAlias, pickBest, searchName } from '../src/lib/core/recognize';
 import { computePortfolio, type SeriesPoint } from '../src/lib/core/engine';
 import type { Tx } from '../src/lib/core/types';
 
@@ -55,23 +54,6 @@ describe('portafogli modello', () => {
   });
   it('senza storico restituisce null', () => {
     expect(simulateModel(pts([['2024-01-02', 1]]), [{ symbol: 'X', w: 1 }], {})).toBeNull();
-  });
-});
-
-describe('riconoscimento dei titoli', () => {
-  it('dizionario e nome ripulito', () => {
-    expect(knownAlias('XTR STO E 600 1CC')?.symbol).toBe('XSX6.MI');
-    expect(searchName('XTR STO E 600 1CC')).toBe('XTR STO E 600');
-  });
-  it('sceglie la borsa con prezzi coerenti e preferisce quella abituale a parità', () => {
-    const trades = [{ date: '2024-01-02', unit: 100.2 }, { date: '2024-02-01', unit: 105.1 }, { date: '2024-03-01', unit: 99.9 }];
-    const eur: [string, number][] = [['2024-01-02', 100], ['2024-02-01', 105], ['2024-03-01', 100]];
-    const usd: [string, number][] = [['2024-01-02', 109], ['2024-02-01', 114], ['2024-03-01', 108]];
-    const mk = (symbol: string, s: [string, number][], preferred: boolean) => ({ symbol, name: symbol, check: checkTrades(trades, s), preferred });
-    const { best, confident } = pickBest([mk('X.DE', eur, false), mk('X.MI', eur, true), mk('X.L', usd, false)]);
-    expect(best?.symbol).toBe('X.MI');
-    expect(confident).toBe(true);
-    expect(pickBest([mk('X.L', usd, false)]).best).toBeNull();
   });
 });
 

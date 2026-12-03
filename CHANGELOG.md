@@ -1,5 +1,16 @@
 # Changelog
 
+## [2026.12.1-beta.10] - 2026-12-03
+
+- New instrument recognition for imported statements:
+  - every trade is checked against the day's real low and high, allowing for fees and for banks that book trades on the settlement date (two days later for Fineco);
+  - abbreviated bank names (for example "XTR STO E 600 1CC", "ISHS MSCI NH AM USD") are expanded into issuer and index before searching;
+  - candidates come from Yahoo Finance, from the same fund listed on other exchanges, and from Borsa Italiana's register, which also supplies ISIN, ticker and fund currency;
+  - stocks quoted in dollars or pounds are checked with the exchange rate of each trade day;
+  - when the bank does not state the exchange, the usual one is inferred from the instruments already linked and from the bank format;
+  - when more than one instrument fits the prices, the alternatives can be picked from a menu.
+- Plan: inputs in the same row are aligned even when a label wraps onto two lines.
+
 ## [2026.12.1-beta.9] - 2026-12-03
 
 - News translation: headlines and previews in Marea's language with one click, and company profiles translated from the instrument card. The default engine runs on the device (Bergamot models, downloaded once, no text leaves the computer).

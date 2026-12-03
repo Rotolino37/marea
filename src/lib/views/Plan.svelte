@@ -372,7 +372,10 @@
   .fit { grid-template-columns: minmax(360px, 460px) minmax(0, 1fr); flex: 1 1 0 !important; min-height: 560px; align-items: stretch; }
   .fit .inputs { position: static; overflow-y: auto; align-content: start; gap: 10px; padding: 4px 16px 14px; }
   .fit .inputs h3 { margin-top: 6px; padding-top: 10px; }
-  .g2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; align-items: start; }
+  .g2 { display: grid; grid-template-columns: 1fr 1fr; column-gap: 12px; row-gap: 0; align-items: start; }
+  .g2 > .f, .g2 > .f2 { grid-row: span 3; grid-template-rows: subgrid; row-gap: 5px; padding-bottom: 10px; align-content: start; }
+  .g2 > .f2 > .f { grid-row: span 2; grid-template-rows: subgrid; }
+  .g2 > .f > .label, .g2 > .f2 > .f > .label { align-self: end; line-height: 1.25; }
   .fit .out { grid-template-rows: auto minmax(0, 1fr); min-height: 0; gap: 14px; }
   .compact { padding: 16px 20px; gap: 14px; }
   .result.compact { container-type: inline-size; }

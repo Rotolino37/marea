@@ -38,7 +38,7 @@ Your broker shows a balance. Marea shows the whole story: every deposit, every p
 - Rows that are pending or cancelled are left out until they are final.
 - When a group of rows is ambiguous (a card payment, an unknown transaction type), Marea asks you once and remembers your answer for the next import of that format.
 - Every import can be undone.
-- Securities are recognised automatically. Marea looks up each name from your statement by ISIN and by name, then checks the prices you actually paid against that day's close on every candidate exchange. Only a listing where your trades match is proposed, with "N of N trades match" next to it, and nothing is linked until you confirm.
+- Securities are recognised automatically, even when the statement only has the bank's abbreviated name and no exchange. Marea expands the abbreviation, searches Yahoo Finance and Borsa Italiana's register, then checks every trade against that day's real low and high on each candidate listing, allowing for fees, settlement-date booking and currency conversion. Only a listing where your trades match is proposed, with "N of N trades match" next to it; when more than one fits, the alternatives are listed, and nothing is linked until you confirm.
 
 **Prices from the right exchange**
 - Each holding is linked to a listing: XD9U on Borsa Italiana, VWCE on Xetra, AAPL on Nasdaq. You choose the exchange where you bought it; Marea suggests listings by ISIN or name.
@@ -183,7 +183,7 @@ Then follow the steps in the browser:
 4. **Invite your user.** In **Users → Invite a user**, enter your username and create the link. Open it on your phone (scan the QR code) or in another browser. Choose your password, register the authenticator app and save the recovery code.
 5. **Start using Marea.** Import your statements, from the phone or from a computer.
 
-Image tags: `ghcr.io/rotolino37/marea:latest` is the latest stable release, `:beta` also gets betas, and `:2026.12.1-beta.9` pins an exact version.
+Image tags: `ghcr.io/rotolino37/marea:latest` is the latest stable release, `:beta` also gets betas, and `:2026.12.1-beta.10` pins an exact version.
 
 ```bash
 docker compose pull && docker compose up -d                                     # update

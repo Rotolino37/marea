@@ -48,7 +48,7 @@ export interface Instrument {
 
 export interface AliasLink { alias: string; instrument_id: number | null; confirmed: number }
 
-export interface ImportRecord { id: number; account_id: number; filename: string; at: string; rows_total: number; rows_new: number; rows_dup: number }
+export interface ImportRecord { id: number; account_id: number; filename: string; format?: string | null; at: string; rows_total: number; rows_new: number; rows_dup: number }
 
 export interface Candle { t: number; o: number; h: number; l: number; c: number; v: number }
 
