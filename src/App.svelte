@@ -13,6 +13,7 @@
   import Movements from './lib/views/Movements.svelte';
   import Instruments from './lib/views/Instruments.svelte';
   import Import from './lib/views/Import.svelte';
+  import Analysis from './lib/views/Analysis.svelte';
   import Report from './lib/views/Report.svelte';
   import Plan from './lib/views/Plan.svelte';
   import Lock from './lib/views/Lock.svelte';
@@ -44,6 +45,21 @@
   }
 
   app.init();
+
+  let mailTimer = 0, mailLast = '';
+  $effect(() => {
+    if (!isServer() || app.role !== 'user' || app.settings.mail_report !== '1' || !app.ready) return;
+    const r = app.result;
+    if (!r.positions.length && !r.cash) return;
+    clearTimeout(mailTimer);
+    mailTimer = window.setTimeout(async () => {
+      const [{ mailSnapshot }, { moneyWeighted }, { api }] = await Promise.all([import('./lib/core/mailSnapshot'), import('./lib/core/planParams'), import('./lib/platform')]);
+      const snap = mailSnapshot(r, moneyWeighted(r), (p) => (p.inst ? app.currencyOf(p.inst) : null));
+      const body = JSON.stringify(snap);
+      if (body === mailLast) return;
+      try { await api('/api/account/snapshot', { method: 'PUT', body: snap }); mailLast = body; } catch {}
+    }, 8000);
+  });
 
   const prefs = $derived(parseNav(app.settings.nav));
   const NAV = $derived(prefs.order.filter((id) => !prefs.hidden.includes(id)).map((id) => NAV_ITEMS[id]));
@@ -153,6 +169,7 @@
           {:else if app.route.name === 'instruments'}<Instruments />
           {:else if app.route.name === 'import'}<Import />
           {:else if app.route.name === 'report'}<Report />
+          {:else if app.route.name === 'analysis'}<Analysis />
           {:else if app.route.name === 'plan'}<Plan />
           {:else if app.route.name === 'markets'}<Markets />
           {:else if app.route.name === 'watchlist'}<Watchlist />

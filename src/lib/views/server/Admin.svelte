@@ -8,6 +8,7 @@
   import Logo from '../../ui/Logo.svelte';
   import Icon from '../../ui/Icon.svelte';
   import Account from './Account.svelte';
+  import SmtpCard from './SmtpCard.svelte';
 
   interface U { id: string; username: string; role: 'admin' | 'user'; created: string; status: 'active' | 'disabled'; lastLogin: string | null; locked: boolean; size: number; version: number }
   interface Inv { id: string; kind: 'invite' | 'reenroll'; username: string; created: string; expires: number }
@@ -203,6 +204,7 @@
         <div class="row2"><button class="btn primary" type="submit" disabled={busy}>{t('Salva')}</button></div>
       </form>
     </section>
+    <SmtpCard />
 
   {:else if tab === 'audit'}
     <section class="card">

@@ -1,5 +1,15 @@
 # Changelog
 
+## [2026.12.1-beta.16] - 2026-12-03
+
+- New Analysis section, after Plan in the side menu (it can be moved or hidden like the others).
+  - Costs: fees and taxes actually paid, estimated annual cost (fund TER plus stamp duty) in euros and as a share of the portfolio, cost per fund over one and ten years, costs and income by year.
+  - Simulate a sale: proceeds, cost basis, gain or loss, losses recovered, estimated tax and net amount, following Italian rules (ETF gains do not use carried-forward losses, stock gains do; a loss creates a credit valid for four years).
+  - Rebalancing: from the target allocation, how many whole shares to buy with the cash to invest, fees included; optionally also sells overweight positions, with the estimated tax.
+  - Exposure: countries, sectors and largest holdings across all ETFs, weighted by what you hold (justETF data, refreshed monthly), plus the overlap between each pair of funds.
+  - Dividends: received by year and month, income of the last twelve months, estimated annual income and yield, upcoming payments estimated from each security's history.
+- Weekly email for Docker and Proxmox servers. The admin sets the mail server (SMTP with TLS or STARTTLS) and can send a test; each user turns it on in Settings with address and weekday. The email shows the portfolio value, the change over the week, total gain, annual return, best and worst security of the week and every position, priced by the server with the latest closes. It reads well on phones and in every language of the app. While it is on, the app sends the server a portfolio summary to price; transactions stay encrypted.
+
 ## [2026.12.1-beta.15] - 2026-12-03
 
 - Import, redesigned in five steps: File, Columns, Movements, Securities, Confirm. Nothing is saved before the final confirmation.

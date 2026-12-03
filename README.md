@@ -161,6 +161,7 @@ Marea also runs as a small server on your NAS, homelab or VPS. You open it in a 
   - Failed sign-ins are rate-limited by IP, and an account is locked after 5 failed attempts.
   - The server fetches prices only from Yahoo Finance and Borsa Italiana. It fetches news only from the listed publications, never from addresses on your local network.
 - **Backups.** A daily encrypted copy of the whole data folder goes to `backups/`, and the last 14 are kept.
+- **Weekly email (opt-in).** If the admin configures a mail server, each user can turn on a weekly summary email. Only while it is on, the app sends the server a short portfolio summary (securities, quantities, average prices, cash) so the server can price it and write the email; transactions stay end-to-end encrypted. Turning it off deletes the summary from the server.
 
 ### Docker
 
@@ -183,7 +184,7 @@ Then follow the steps in the browser:
 4. **Invite your user.** In **Users → Invite a user**, enter your username and create the link. Open it on your phone (scan the QR code) or in another browser. Choose your password, register the authenticator app and save the recovery code.
 5. **Start using Marea.** Import your statements, from the phone or from a computer.
 
-Image tags: `ghcr.io/rotolino37/marea:latest` is the latest stable release, `:beta` also gets betas, and `:2026.12.1-beta.15` pins an exact version.
+Image tags: `ghcr.io/rotolino37/marea:latest` is the latest stable release, `:beta` also gets betas, and `:2026.12.1-beta.16` pins an exact version.
 
 ```bash
 docker compose pull && docker compose up -d                                     # update
@@ -262,7 +263,7 @@ Don't expose Marea to the internet without HTTPS. If you need access from outsid
 | `MAREA_MASTER_KEY_FILE` | `<data>/master.key` | Master key file, for example a Docker secret (32 bytes, base64 or hex) |
 | `MAREA_MAX_VAULT_MB` | `64` | Size limit of one portfolio |
 
-The admin console's **Settings** tab sets the inactivity lock, the session length, how many daily copies to keep and whether users may add their own news feeds.
+The admin console's **Settings** tab sets the inactivity lock, the session length, how many daily copies to keep and whether users may add their own news feeds. The same tab holds the **mail server** (SMTP host, port, TLS or STARTTLS, user, password, sender) with a test button; each user then picks address and weekday under Settings → Weekly email. Emails go out from 8 am server time (set `TZ` on the container to your time zone).
 
 ### Backup and restore
 

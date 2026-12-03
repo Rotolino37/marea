@@ -12,7 +12,7 @@ import { demoMode, getHistory, getQuote, invalidateQuotes } from '../market/serv
 
 export type Route =
   | { name: 'overview' } | { name: 'asset'; key: string } | { name: 'movements' } | { name: 'instruments' }
-  | { name: 'import' } | { name: 'report' } | { name: 'plan' } | { name: 'markets' } | { name: 'watchlist' } | { name: 'news' };
+  | { name: 'import' } | { name: 'report' } | { name: 'analysis' } | { name: 'plan' } | { name: 'markets' } | { name: 'watchlist' } | { name: 'news' };
 
 export const APP_REPO = 'Rotolino37/marea';
 export const RELEASES_REPO = APP_REPO;
@@ -25,7 +25,7 @@ function parseHash(): Route {
   const h = location.hash.replace(/^#\/?/, '');
   const [name, ...rest] = h.split('/');
   if (name === 'asset' && rest[0]) return { name: 'asset', key: decodeURIComponent(rest.join('/')) };
-  if (['movements', 'instruments', 'import', 'report', 'plan', 'markets', 'watchlist', 'news'].includes(name)) return { name } as Route;
+  if (['movements', 'instruments', 'import', 'report', 'analysis', 'plan', 'markets', 'watchlist', 'news'].includes(name)) return { name } as Route;
   return { name: 'overview' };
 }
 
@@ -64,7 +64,7 @@ class AppState {
   settingsOpen = $state(false);
   update = $state<UpdateInfo | null>(null);
   updateOpen = $state(false);
-  version = $state('2026.12.1-beta.15');
+  version = $state('2026.12.1-beta.16');
   clock = $state(Date.now());
 
   get displayCurrency(): 'EUR' | 'USD' { return this.settings.display_currency === 'USD' ? 'USD' : 'EUR'; }

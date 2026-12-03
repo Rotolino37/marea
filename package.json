@@ -1,7 +1,7 @@
 {
   "name": "marea",
   "private": true,
-  "version": "2026.12.1-beta.15",
+  "version": "2026.12.1-beta.16",
   "type": "module",
   "scripts": {
     "dev": "vite",

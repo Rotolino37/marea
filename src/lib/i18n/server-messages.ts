@@ -1,6 +1,15 @@
 import { tk } from './index.svelte';
 
 export const SERVER_MESSAGES = [
+  tk('Il server di posta non è configurato.'),
+  tk('Indirizzo email non valido.'),
+  tk('Nessun riepilogo disponibile: apri Marea una volta con l’email attiva.'),
+  tk('Email settimanale non attiva.'),
+  tk('Server SMTP non valido.'),
+  tk('Porta non valida.'),
+  tk('Mittente non valido.'),
+  tk('Con utente e password serve TLS o STARTTLS.'),
+  tk('Salva prima la configurazione.'),
   tk('Account bloccato temporaneamente per troppi tentativi.'),
   tk("Account disattivato dall'amministratore."),
   tk("Codice dell'app di autenticazione non valido: controlla l'ora del telefono e riprova."),

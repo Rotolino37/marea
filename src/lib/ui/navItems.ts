@@ -9,5 +9,6 @@ export const NAV_ITEMS: Record<NavId, { id: NavId; label: string; icon: string }
   movements: { id: 'movements', label: tk('Movimenti'), icon: 'list' },
   instruments: { id: 'instruments', label: tk('Strumenti'), icon: 'link' },
   plan: { id: 'plan', label: tk('Pianifica'), icon: 'plan' },
+  analysis: { id: 'analysis', label: tk('Analisi'), icon: 'analysis' },
   report: { id: 'report', label: tk('Report'), icon: 'report' },
 };

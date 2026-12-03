@@ -8,7 +8,7 @@ export interface ChartMeta {
   regularMarketDayHigh?: number; regularMarketDayLow?: number; regularMarketVolume?: number;
   longName?: string; shortName?: string; exchangeTimezoneName?: string; gmtoffset?: number;
 }
-export interface ChartResult { meta: ChartMeta; candles: Candle[]; splits: { date: string; ratio: number }[] }
+export interface ChartResult { meta: ChartMeta; candles: Candle[]; splits: { date: string; ratio: number }[]; dividends: { date: string; amount: number }[] }
 
 export async function chart(symbol: string, range: string, interval: string): Promise<ChartResult> {
   const q = encodeURIComponent(symbol);
@@ -30,7 +30,11 @@ export async function chart(symbol: string, range: string, interval: string): Pr
   const splits = Object.values<any>(res.events?.splits || {})
     .filter((x) => x.numerator > 0 && x.denominator > 0)
     .map((x) => ({ date: new Date(x.date * 1000 + off).toISOString().slice(0, 10), ratio: x.numerator / x.denominator }));
-  return { meta: res.meta || {}, candles, splits };
+  const dividends = Object.values<any>(res.events?.dividends || {})
+    .filter((x) => x.amount > 0)
+    .map((x) => ({ date: new Date(x.date * 1000 + off).toISOString().slice(0, 10), amount: +x.amount }))
+    .sort((a, b) => (a.date < b.date ? -1 : 1));
+  return { meta: res.meta || {}, candles, splits, dividends };
 }
 
 export interface SearchHit { symbol: string; name: string; exchange: string; type: string }

@@ -4,8 +4,10 @@ import { extname, join, resolve, sep } from 'node:path';
 import { createHash } from 'node:crypto';
 import { checkTotp, checkVerifier, hmac, makeVerifier, newTotpSecret, otpauth, random, safeEqual, sha256, urlToken } from './crypto';
 import { Store, newId, type Role, type Settings, type User } from './store';
-import { deeplCall, fetchFeeds, getFollow, modelFile, modelPathOk, proxyAllowed, yahooDetail, yahooGet, yahooSummary } from './net';
+import { deeplCall, fetchFeeds, get, getFollow, modelFile, modelPathOk, proxyAllowed, yahooDetail, yahooGet, yahooSummary } from './net';
 import { VERSION, type Config } from './config';
+import { sendMail, validEmail } from './mail';
+import { computeWeek, parseYahooChart, renderWeek, type Snapshot } from './weekly';
 
 class HttpError extends Error { constructor(public status: number, msg: string, public code?: string) { super(msg); } }
 const bad = (msg: string, code?: string) => new HttpError(400, msg, code);
@@ -51,6 +53,8 @@ export class App {
       "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'",
     ].join('; ');
     setInterval(() => this.sweep(), 60_000).unref();
+    setInterval(() => { this.weeklyTick().catch(() => {}); }, 10 * 60_000).unref();
+    setTimeout(() => { this.weeklyTick().catch(() => {}); }, 30_000).unref();
   }
 
   private sweep() {
@@ -62,6 +66,52 @@ export class App {
     if (this.store.state.invites.length !== before) this.store.save();
     this.limiter.sweep();
   }
+  private sending = false;
+  async weeklyTick(now = new Date()) {
+    const st = this.store.state;
+    if (!st.smtp || this.sending) return;
+    this.sending = true;
+    try {
+      for (const u of st.users) {
+        const m = u.mail;
+        if (!m?.enabled || u.status !== 'active' || now.getDay() !== m.day || now.getHours() < 8) continue;
+        if (m.lastSent && now.getTime() - Date.parse(m.lastSent) < 6 * 864e5) continue;
+        if (m.lastErrorAt && now.getTime() - m.lastErrorAt < 3600_000) continue;
+        await this.sendWeekly(u).catch(() => {});
+      }
+    } finally { this.sending = false; }
+  }
+
+  async sendWeekly(u: User): Promise<void> {
+    const st = this.store.state, m = u.mail;
+    if (!st.smtp) throw bad('Il server di posta non è configurato.');
+    if (!m || !validEmail(m.to)) throw bad('Indirizzo email non valido.');
+    const raw = this.store.readVault(u.id, 's');
+    if (!raw) throw bad('Nessun riepilogo disponibile: apri Marea una volta con l’email attiva.');
+    const snap = JSON.parse(raw.toString('utf8')) as Snapshot;
+    const cache = new Map<string, Promise<ReturnType<typeof parseYahooChart>>>();
+    const fetchChart = (sym: string) => {
+      let p = cache.get(sym);
+      if (!p) {
+        p = get(new URL(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?range=1mo&interval=1d&includePrePost=false`))
+          .then((r) => (r.status === 200 ? parseYahooChart(JSON.parse(r.body.toString('utf8'))) : null)).catch(() => null);
+        cache.set(sym, p);
+      }
+      return p;
+    };
+    try {
+      const week = await computeWeek(snap, fetchChart);
+      const mail = renderWeek(week, m.lang, this.cfg.publicUrl || null);
+      await sendMail({ ...st.smtp, name: 'Marea' }, { to: m.to, ...mail });
+      m.lastSent = new Date().toISOString(); delete m.lastError; delete m.lastErrorAt;
+      this.store.audit('mail.sent', { user: u.username });
+    } catch (e) {
+      m.lastError = (e as Error).message.slice(0, 200); m.lastErrorAt = Date.now();
+      this.store.audit('mail.failed', { user: u.username, detail: m.lastError });
+      throw e;
+    } finally { this.store.save(); }
+  }
+
   private expired(s: Session, now = Date.now()) {
     const st = this.store.state.settings;
     return now - s.seen > st.sessionIdleMin * 60_000 || now - s.created > st.sessionMaxHours * 3600_000;
@@ -428,6 +478,47 @@ export class App {
       return J({ ok: true }, 200, { 'Set-Cookie': [`${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0`] });
     }
 
+    if (p === '/api/account/mail' && m === 'GET') {
+      const u = this.need(ctx, 'user');
+      return J({ available: !!st.smtp, mail: u.mail ? { enabled: u.mail.enabled, to: u.mail.to, day: u.mail.day, lastSent: u.mail.lastSent ?? null, lastError: u.mail.lastError ?? null, snapshotAt: u.mail.snapshotAt ?? null } : null });
+    }
+    if (p === '/api/account/mail' && m === 'PUT') {
+      const u = this.need(ctx, 'user');
+      const b = await this.jsonBody(ctx);
+      const to = String(b.to || '').trim();
+      const enabled = !!b.enabled;
+      if (enabled && !validEmail(to)) throw bad('Indirizzo email non valido.');
+      const day = Math.min(6, Math.max(0, Math.round(+b.day || 0)));
+      const lang = ['it', 'en', 'fr', 'de', 'es'].includes(String(b.lang)) ? String(b.lang) : 'it';
+      u.mail = { ...(u.mail || {}), enabled, to, day, lang };
+      if (!enabled) { this.store.removeSnapshot(u.id); delete u.mail.snapshotAt; }
+      this.store.audit('mail.settings', { user: u.username, ip: ctx.ip, detail: enabled ? 'on' : 'off' });
+      this.store.save();
+      return J({ ok: true });
+    }
+    if (p === '/api/account/snapshot' && m === 'PUT') {
+      const u = this.need(ctx, 'user');
+      if (!u.mail?.enabled) throw new HttpError(409, 'Email settimanale non attiva.');
+      const b = await this.jsonBody(ctx, 128 * 1024);
+      const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+      const str = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : null);
+      const positions = (Array.isArray(b.positions) ? b.positions : []).slice(0, 300).map((x: any) => ({
+        symbol: str(x?.symbol, 24), name: str(x?.name, 120) || '', qty: n(x?.qty), avg: n(x?.avg), price: n(x?.price), value: n(x?.value), currency: str(x?.currency, 4),
+      }));
+      const snap: Snapshot = { at: new Date().toISOString(), value: n(b.value), invested: n(b.invested), cash: n(b.cash), gain: n(b.gain), gainPct: n(b.gainPct), mwr: typeof b.mwr === 'number' ? b.mwr : null, positions };
+      this.store.writeVault(u.id, 's', Buffer.from(JSON.stringify(snap)));
+      u.mail.snapshotAt = snap.at;
+      this.store.save();
+      return J({ ok: true });
+    }
+    if (p === '/api/account/mail/test' && m === 'POST') {
+      const u = this.need(ctx, 'user');
+      this.guard(ctx, 'mailtest', 5);
+      this.limiter.hit(`mailtest:${ctx.ip}`);
+      try { await this.sendWeekly(u); } catch (e) { if (e instanceof HttpError) throw e; throw bad(`Invio non riuscito: ${(e as Error).message}`); }
+      return J({ ok: true });
+    }
+
     if (p === '/api/vault' && m === 'GET') {
       const u = this.need(ctx, 'user');
       const h = this.store.readVault(u.id, 'h');
@@ -580,6 +671,40 @@ export class App {
         this.store.audit('admin.settings', { user: admin.username, ip: ctx.ip, detail: JSON.stringify(s) });
         this.store.save();
         return J(s);
+      }
+      if (p === '/api/admin/smtp' && m === 'GET') {
+        const c = st.smtp;
+        return J(c ? { host: c.host, port: c.port, security: c.security, user: c.user, from: c.from, hasPass: !!c.pass } : null);
+      }
+      if (p === '/api/admin/smtp' && m === 'PUT') {
+        const b = await this.jsonBody(ctx);
+        if (b.clear) { st.smtp = null; this.store.audit('admin.smtp', { user: admin.username, ip: ctx.ip, detail: 'off' }); this.store.save(); return J(null); }
+        const host = String(b.host || '').trim();
+        if (!/^[A-Za-z0-9.-]{1,253}$/.test(host)) throw bad('Server SMTP non valido.');
+        const port = Math.round(+b.port);
+        if (!(port > 0 && port < 65536)) throw bad('Porta non valida.');
+        const security = (['tls', 'starttls', 'none'] as const).find((x) => x === b.security) ?? 'starttls';
+        const from = String(b.from || '').trim();
+        if (!validEmail((/<([^>]+)>/.exec(from)?.[1] ?? from))) throw bad('Mittente non valido.');
+        const user = String(b.user || '').trim().slice(0, 254);
+        const pass = typeof b.pass === 'string' && b.pass ? b.pass.slice(0, 512) : st.smtp?.pass ?? '';
+        if (user && security === 'none') throw bad('Con utente e password serve TLS o STARTTLS.');
+        st.smtp = { host, port, security, user, pass, from };
+        this.store.audit('admin.smtp', { user: admin.username, ip: ctx.ip, detail: `${host}:${port}` });
+        this.store.save();
+        return J({ host, port, security, user, from, hasPass: !!pass });
+      }
+      if (p === '/api/admin/smtp/test' && m === 'POST') {
+        const b = await this.jsonBody(ctx);
+        if (!st.smtp) throw bad('Salva prima la configurazione.');
+        const to = String(b.to || '').trim();
+        if (!validEmail(to)) throw bad('Indirizzo email non valido.');
+        try {
+          await sendMail({ ...st.smtp, name: 'Marea' }, { to, subject: 'Marea · email di prova', text: 'La configurazione del server di posta funziona.',
+            html: '<!doctype html><html><body style="font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#0f1b2d;padding:24px;"><p style="font-size:16px;font-weight:600;">Marea</p><p>La configurazione del server di posta funziona.</p></body></html>' });
+        } catch (e) { throw bad(`Invio non riuscito: ${(e as Error).message}`); }
+        this.store.audit('admin.smtp.test', { user: admin.username, ip: ctx.ip, detail: to });
+        return J({ ok: true });
       }
       if (p === '/api/admin/backup' && m === 'POST') {
         const name = this.store.backup();

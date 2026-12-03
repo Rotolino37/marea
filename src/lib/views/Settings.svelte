@@ -8,6 +8,7 @@
   import Security from './Security.svelte';
   import Alerts from './Alerts.svelte';
   import Account from './server/Account.svelte';
+  import MailCard from './server/MailCard.svelte';
   import Translation from './Translation.svelte';
   import { isServer } from '../platform';
   import { moveNav, parseNav, toggleNav, NAV_DEFAULT, type NavId } from '../core/nav';
@@ -155,7 +156,7 @@
     {/if}
   </section>
   <Translation />
-  {#if isServer()}<Account />{:else}<Security />
+  {#if isServer()}<Account /><MailCard />{:else}<Security />
   <Alerts />
   <section>
     <h3>{t("Connettore AI (MCP)")}</h3>

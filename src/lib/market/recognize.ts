@@ -68,13 +68,15 @@ function fetchText(url: string, timeout = 15000): Promise<string> {
 }
 const fetchJson = async (url: string) => { const t = await fetchText(url); try { return JSON.parse(t); } catch { throw new NetError('risposta non valida'); } };
 
+export const justetfPage = (isin: string) => fetchText(`https://www.justetf.com/it/etf-profile.html?isin=${encodeURIComponent(isin)}`, 25000);
+
 export const liveNet: Net = {
   lookup: async (q, start = 0) => parseLookup(await fetchJson(yurl.lookup(q, start))),
   search: async (q) => parseSearch(await fetchJson(yurl.search(q))),
   history: async (s, from, to) => parseChart(await fetchJson(yurl.history(s, from, to))),
   closes: async (symbols, range) => parseSpark(await fetchJson(yurl.closes(symbols, range))),
   listedCode,
-  listings: async (isin) => parseListings(await fetchText(`https://www.justetf.com/it/etf-profile.html?isin=${encodeURIComponent(isin)}`, 25000)),
+  listings: async (isin) => parseListings(await justetfPage(isin)),
   listed: async (q) => parseListed(await fetchText(`https://www.borsaitaliana.it/borsa/searchengine/search.html?q=${encodeURIComponent(q)}&lang=it`)),
 };
 

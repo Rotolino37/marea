@@ -10,6 +10,10 @@ describe('menu laterale', () => {
     expect(p.order).toHaveLength(NAV_IDS.length);
     expect(p.hidden).toEqual(['watchlist']);
   });
+  it('una nuova sezione entra al suo posto', () => {
+    const old = ['report', 'overview', 'markets', 'news', 'watchlist', 'movements', 'instruments', 'plan'];
+    expect(parseNav(JSON.stringify({ order: old })).order).toEqual(['analysis', 'report', 'overview', 'markets', 'news', 'watchlist', 'movements', 'instruments', 'plan']);
+  });
   it('sposta e nasconde, ma non la panoramica', () => {
     const p = parseNav(null);
     expect(moveNav(p, 'markets', -1).order.slice(0, 2)).toEqual(['markets', 'overview']);

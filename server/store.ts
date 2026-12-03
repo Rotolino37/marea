@@ -11,11 +11,13 @@ export interface User {
   totp: { secret: string; last: number };
   lastLogin?: string; failed: number; lockedUntil: number;
   vaultVersion: number;
+  mail?: { enabled: boolean; to: string; day: number; lang: string; lastSent?: string; lastError?: string; lastErrorAt?: number; snapshotAt?: string };
 }
 export interface Invite { id: string; hash: string; kind: 'invite' | 'reenroll'; username: string; userId?: string; created: string; expires: number; by: string }
 export interface Settings { sessionIdleMin: number; sessionMaxHours: number; allowCustomFeeds: boolean; backupKeep: number }
 export interface AuditEvent { t: string; type: string; user?: string; ip?: string; detail?: string }
-export interface State { v: 1; secret: string; users: User[]; invites: Invite[]; settings: Settings; audit: AuditEvent[]; setupHash?: string; lastBackup?: string }
+export interface SmtpCfg { host: string; port: number; security: 'tls' | 'starttls' | 'none'; user: string; pass: string; from: string }
+export interface State { v: 1; secret: string; users: User[]; invites: Invite[]; settings: Settings; audit: AuditEvent[]; setupHash?: string; lastBackup?: string; smtp?: SmtpCfg | null }
 
 export const DEFAULT_SETTINGS: Settings = { sessionIdleMin: 30, sessionMaxHours: 12, allowCustomFeeds: false, backupKeep: 14 };
 
@@ -67,13 +69,15 @@ export class Store {
 
   save() { atomicWrite(join(this.dir, 'state.enc'), seal(this.key, Buffer.from(JSON.stringify(this.state)), 'state')); }
 
-  private vp(id: string, part: 'h' | 'd') { if (!/^[a-f0-9]{24}$/.test(id)) throw new Error('id non valido'); return join(this.vaultDir, `${id}.${part}.enc`); }
-  readVault(id: string, part: 'h' | 'd'): Buffer | null {
+  private vp(id: string, part: 'h' | 'd' | 's') { if (!/^[a-f0-9]{24}$/.test(id)) throw new Error('id non valido'); return join(this.vaultDir, `${id}.${part}.enc`); }
+  readVault(id: string, part: 'h' | 'd' | 's'): Buffer | null {
     const p = this.vp(id, part);
     return existsSync(p) ? open(this.key, readFileSync(p), `vault-${part}:${id}`) : null;
   }
-  writeVault(id: string, part: 'h' | 'd', data: Buffer) { atomicWrite(this.vp(id, part), seal(this.key, data, `vault-${part}:${id}`)); }
-  removeVault(id: string) { for (const part of ['h', 'd'] as const) rmSync(this.vp(id, part), { force: true }); }
+  writeVault(id: string, part: 'h' | 'd' | 's', data: Buffer) { atomicWrite(this.vp(id, part), seal(this.key, data, `vault-${part}:${id}`)); }
+  removeVault(id: string) { for (const part of ['h', 'd', 's'] as const) rmSync(this.vp(id, part), { force: true }); }
+
+  removeSnapshot(id: string) { rmSync(this.vp(id, 's'), { force: true }); }
 
   user(id: string) { return this.state.users.find((u) => u.id === id); }
   byName(name: string) { const n = name.trim().toLowerCase(); return this.state.users.find((u) => u.username === n); }
