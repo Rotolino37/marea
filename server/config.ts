@@ -1,4 +1,3 @@
-// Configurazione da variabili d'ambiente (Docker, systemd). Valori predefiniti prudenti.
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -13,7 +12,6 @@ export interface Config {
   staticDir: string;
   host: string;
   port: number;
-  /** auto: certificato autofirmato generato al primo avvio; files: certificato indicato; off: HTTP (solo dietro un proxy HTTPS) */
   tls: 'auto' | 'files' | 'off';
   tlsCert?: string;
   tlsKey?: string;

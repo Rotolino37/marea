@@ -1,14 +1,13 @@
-// Motore di calcolo: posizioni al prezzo medio di carico, serie storica, guadagni e imposte stimate.
 import { taxSub } from './classify';
 import type { AliasLink, Instrument, Quote, Tx } from './types';
 
-export type Series = [string, number][]; // [YYYY-MM-DD, chiusura] ordinata
+export type Series = [string, number][];
 
 export interface MarketData {
-  history: Record<string, Series>;      // per simbolo, nella valuta di quotazione
+  history: Record<string, Series>;
   quotes: Record<string, Quote>;
-  currencyOf: (inst: Instrument) => string; // valuta di quotazione effettiva
-  splits?: Record<string, Record<string, number>>; // simbolo → data → rapporto (4 = 1 azione diventa 4)
+  currencyOf: (inst: Instrument) => string;
+  splits?: Record<string, Record<string, number>>;
 }
 
 export interface Position {
@@ -18,18 +17,18 @@ export interface Position {
   name: string;
   symbol: string | null;
   qty: number;
-  cost: number;          // costo residuo in EUR
-  avg: number;           // PMC in EUR
+  cost: number;
+  avg: number;
   realized: number;
-  price: number;         // EUR
-  prev: number | null;   // chiusura precedente in EUR
+  price: number;
+  prev: number | null;
   priceLocal: number | null;
-  currency: string;      // valuta di quotazione
+  currency: string;
   priceState: 'live' | 'stale' | 'manual' | 'trade' | 'missing' | 'unmapped';
   value: number; gain: number; gainPct: number; dayPct: number | null; dayChange: number; weight: number;
   trades: Tx[];
   first: string; last: string;
-  marks: Series;         // prezzi impliciti delle operazioni, per strumenti senza quotazione
+  marks: Series;
 }
 
 export interface SeriesPoint { d: string; t: number; value: number; invested: number; gain: number; holdings: number; traded: number }
@@ -53,7 +52,6 @@ export const toMs = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, 
 export const fromMs = (t: number) => new Date(t).toISOString().slice(0, 10);
 export const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
-/** Ultimo valore con data <= d (ricerca binaria). */
 export function valueAt(series: Series | undefined, d: string): number | null {
   if (!series || !series.length || series[0][0] > d) return null;
   let lo = 0, hi = series.length - 1;
@@ -63,7 +61,6 @@ export function valueAt(series: Series | undefined, d: string): number | null {
 
 export const fxSymbol = (cur: string) => `EUR${cur === 'GBp' || cur === 'GBX' ? 'GBP' : cur}=X`;
 
-/** Conversione in EUR di un prezzo in valuta `cur` (GBp = pence). d=null: cambio attuale. */
 export function toEur(price: number, cur: string | null, md: MarketData, d: string | null): number {
   if (!cur || cur === 'EUR') return price;
   let p = price;
@@ -214,7 +211,6 @@ export function computePortfolio(
   return res;
 }
 
-/** Rendimenti per periodo da una serie di chiusure. */
 export function periodReturns(series: Series): { label: string; value: number | null }[] {
   if (!series.length) return [];
   const last = series[series.length - 1];
@@ -233,7 +229,6 @@ export function periodReturns(series: Series): { label: string; value: number | 
   ];
 }
 
-/** Rendimento per anno solare (dal 31/12 precedente all'ultima chiusura dell'anno). */
 export function calendarReturns(series: Series): { year: number; value: number }[] {
   if (series.length < 2) return [];
   const out: { year: number; value: number }[] = [];

@@ -1,5 +1,4 @@
 <script lang="ts">
-  // Registrazione del codice TOTP: QR, chiave da copiare a mano, link per il telefono.
   import { t } from '../i18n/index.svelte';
 
   let { otpauth, secret, code = $bindable('') }: { otpauth: string; secret: string; code?: string } = $props();
@@ -10,11 +9,11 @@
     import('qrcode').then((m) => m.default.toString(u, { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#0b1220', light: '#ffffff' } })).then((s) => (qr = s));
   });
   const grouped = $derived(secret.match(/.{1,4}/g)?.join(' ') || secret);
-  async function copy() { try { await navigator.clipboard.writeText(secret); copied = true; setTimeout(() => (copied = false), 1500); } catch { /* */ } }
+  async function copy() { try { await navigator.clipboard.writeText(secret); copied = true; setTimeout(() => (copied = false), 1500); } catch {} }
 </script>
 
 <div class="totp">
-  <p class="hint">{t('Inquadra il codice con un’app di autenticazione (Aegis, 2FAS, Google o Microsoft Authenticator, Bitwarden, 1Password), poi scrivi il codice di 6 cifre che ti mostra.')}</p>
+  <p class="hint">{t('Registra la chiave nell’app di autenticazione e inserisci il codice generato.')}</p>
   <div class="pair">
     <div class="qr" aria-label={t('Codice QR per l’app di autenticazione')}>{@html qr}</div>
     <div class="side">

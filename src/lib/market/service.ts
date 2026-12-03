@@ -1,4 +1,3 @@
-// Servizio prezzi: sceglie la fonte, mette in cache, salva lo storico nel database.
 import type { Series } from '../core/engine';
 import { exchangeOfSymbol } from '../core/markets';
 import type { Candle, Instrument, Quote } from '../core/types';
@@ -30,7 +29,6 @@ export const resolveInterval = (p: Period, i: Interval) => (i === 'auto' ? AUTO[
 const quoteCache = new Map<string, { at: number; q: Quote }>();
 const candleCache = new Map<string, { at: number; c: Candle[] }>();
 
-/** Ultimo prezzo: prima la borsa di acquisto (Borsa Italiana per ISIN), poi Yahoo, infine l'ultimo salvato. */
 export async function getQuote(db: Db, inst: Pick<Instrument, 'symbol' | 'isin' | 'type'>, preferExchange = true): Promise<Quote> {
   const sym = inst.symbol;
   const hit = quoteCache.get(sym);
@@ -55,7 +53,6 @@ export async function getQuote(db: Db, inst: Pick<Instrument, 'symbol' | 'isin' 
           currency: m.currency, time: m.regularMarketTime ?? null, source: 'yahoo',
           exchange: m.fullExchangeName || m.exchangeName || null, name: m.longName || m.shortName || null,
         };
-        // con range=5d il "chartPreviousClose" è la chiusura di 5 giorni fa: usa la penultima candela
         if (closes.length >= 2) q.prevClose = closes[closes.length - 2].c;
       } catch (e) { errors.push(`Yahoo: ${(e as Error).message}`); }
     }
@@ -74,7 +71,6 @@ export async function getQuote(db: Db, inst: Pick<Instrument, 'symbol' | 'isin' 
 
 export function invalidateQuotes() { quoteCache.clear(); }
 
-/** Storico delle chiusure giornaliere (dal database, aggiornato al massimo ogni 6 ore). */
 export async function getHistory(db: Db, symbol: string, force = false): Promise<{ series: Series; currency: string | null; error?: string }> {
   if (demoMode()) {
     return { series: demoDaily(symbol).map((c) => [new Date(c.t).toISOString().slice(0, 10), c.c] as [string, number]), currency: demoQuote(symbol).currency };
@@ -95,7 +91,6 @@ export async function getHistory(db: Db, symbol: string, force = false): Promise
   return { series: await loadPrices(db, symbol), currency: m2?.currency ?? null, error };
 }
 
-/** Candele per la scheda dello strumento. */
 export async function getCandles(symbol: string, period: Period, interval: Interval): Promise<Candle[]> {
   const iv = resolveInterval(period, interval);
   const key = `${symbol}|${period}|${iv}`;
@@ -136,7 +131,6 @@ export async function searchSymbols(q: string) {
   return yahoo.search(q);
 }
 
-/** Simbolo Yahoo proposto per un ISIN/nome e la borsa di acquisto (suffisso). */
 export function exchangeLabel(symbol: string): string {
   const ex = exchangeOfSymbol(symbol);
   return ex ? ex.name : symbol.includes('=') ? tk('Cambi') : tk('Altra borsa');

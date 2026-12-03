@@ -16,7 +16,6 @@
     app.loadExtraHistory(syms).finally(() => (loading = false));
   });
 
-  // solo i giorni in cui hai titoli: confronta le scelte di investimento, non la liquidità
   const base = $derived(r.series.filter((p) => p.traded > 0.5 || p.holdings > 0.5));
   const rows = $derived.by(() => MODELS.map((m) => {
     const vals = loading ? null : simulateModel(base, m.parts, app.history);

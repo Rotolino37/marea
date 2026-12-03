@@ -1,4 +1,3 @@
-// Flusso completo dell'archivio cifrato con file simulati: cifra, sblocca, scrive, riapre, decifra in chiaro.
 import { describe, expect, it, vi } from 'vitest';
 import path from 'node:path';
 import initSqlJs from 'sql.js';
@@ -43,12 +42,10 @@ describe('archivio cifrato', () => {
     await db.execute('INSERT INTO settings(key, value) VALUES ($1, $2)', ['nuovo', 'sì']);
     await db.persist!();
 
-    // riapertura con il codice di recupero
     const dek2 = await v.unlockRecovery(h, code.toLowerCase());
     const db2 = await v.openVaultDb(dek2, h);
     expect((await db2.select<{ value: string }>("SELECT value FROM settings WHERE key = 'nuovo'"))[0].value).toBe('sì');
 
-    // TOTP: senza codice giusto non si apre
     const { rand, totp } = await import('../src/lib/core/vaultcrypto');
     const secret = rand(20);
     await v.enableTotp(secret, await totp(secret));

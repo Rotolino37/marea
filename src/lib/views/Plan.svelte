@@ -14,7 +14,6 @@
   let tab = $state<Tab>((app.settings.plan_tab as Tab) || 'fire');
   const TABS: [Tab, string][] = [['fire', tk('Piano FIRE')], ['pac', tk('PAC')], ['goal', tk('Obiettivo')], ['saved', tk('Salvate')]];
 
-  // dati reali dal portafoglio
   const nowValue = $derived(Math.round(r.value));
   const nowCost = $derived(Math.round(r.invested));
   const avgMonthly = $derived.by(() => {
@@ -32,7 +31,6 @@
     return x != null && Number.isFinite(x) && Math.abs(x) < 80 ? x : null;
   });
 
-  // parametri, salvati nelle impostazioni
   interface Params { age: number; start: number | null; monthly: number | null; growth: number; spend: number; targetAge: number; horizon: number;
     income: { from: number; monthly: number }[]; oneOff: { age: number; amount: number }[]; returns: [number, number, number]; inflation: number; withdrawal: number;
     pacYears: number; pacRate: number; goal: number; goalYears: number }
@@ -51,7 +49,6 @@
   const mid = $derived(scen[1]);
   const atTarget = $derived(mid.rows.find((x) => x.age === p.targetAge));
 
-  // grafico FIRE
   let width = $state(760);
   let hover = $state<number | null>(null);
   let chartH = $state(300);
@@ -80,12 +77,10 @@
     hover = age >= p.age && age <= p.horizon ? age : null;
   }
 
-  // PAC e obiettivo
   const pac = $derived(simulatePac({ start, monthly, years: p.pacYears, rate: p.pacRate, growth: p.growth, tax: app.taxRate, inflation: p.inflation }));
   const pacEnd = $derived(pac[pac.length - 1]);
   const need = $derived(p.returns.map((x) => requiredMonthly(p.goal, start, p.goalYears, x)));
 
-  // scenari salvati
   interface Saved { name: string; at: string; p: Params }
   let saved = $state<Saved[]>((() => { try { return JSON.parse(app.settings.plan_saved || '[]'); } catch { return []; } })());
   let saveName = $state('');
@@ -326,7 +321,6 @@
   .auto { font-size: 11.5px; color: var(--accent); display: inline-flex; gap: 4px; align-items: center; }
   .lnk { border: 0; background: none; padding: 0; color: var(--accent); font-size: 11.5px; text-align: left; cursor: pointer; }
   .pair { display: grid; grid-template-columns: 1fr 1.3fr auto; gap: 8px; align-items: end; }
-  /* tre campi per riga: etichette, campi e note allineati anche se un'etichetta va a capo */
   .tri { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: auto auto auto; column-gap: 8px; row-gap: 5px; }
   .tri > .f { grid-row: span 3; grid-template-rows: subgrid; }
   .tri > .f > .label { align-self: end; line-height: 1.25; }
@@ -375,7 +369,6 @@
   .bar i { display: block; } .bar .c { background: var(--invested); border-radius: 0 0 2px 2px; } .bar .g { background: var(--gain-line); border-radius: 2px 2px 0 0; }
   .r { text-align: right; }
   @media (max-width: 1080px) { .layout { grid-template-columns: 1fr; } .inputs { position: static; } }
-  /* Piano FIRE in una sola schermata: dati a sinistra (scorrono solo se lo spazio non basta), grafico che riempie l'altezza */
   .fit { grid-template-columns: minmax(360px, 460px) minmax(0, 1fr); flex: 1 1 0 !important; min-height: 560px; align-items: stretch; }
   .fit .inputs { position: static; overflow-y: auto; align-content: start; gap: 10px; padding: 4px 16px 14px; }
   .fit .inputs h3 { margin-top: 6px; padding-top: 10px; }

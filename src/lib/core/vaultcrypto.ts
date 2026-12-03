@@ -1,5 +1,3 @@
-// Crittografia dell'archivio con WebCrypto: nessuna libreria esterna.
-// Chiave dati casuale (AES-256-GCM) avvolta dalla password (PBKDF2-SHA256) e da un codice di recupero.
 
 const enc = new TextEncoder();
 const subtle = () => globalThis.crypto.subtle;
@@ -28,18 +26,15 @@ export async function open(key: CryptoKey, box: { iv: string; ct: string }): Pro
   return new Uint8Array(await subtle().decrypt({ name: 'AES-GCM', iv: unb64(box.iv) as BufferSource, additionalData: AAD as BufferSource }, key, unb64(box.ct) as BufferSource));
 }
 
-/** Avvolge la chiave dati con un segreto (password o codice di recupero). */
 export async function wrapKey(dek: Uint8Array, secret: string, iter = PBKDF2_ITER) {
   const salt = rand(16);
   return { salt: b64(salt), iter, ...(await seal(await kek(secret, salt, iter), dek)) };
 }
 
-/** Restituisce la chiave dati, o null se il segreto è sbagliato. */
 export async function unwrapKey(w: { salt: string; iter: number; iv: string; ct: string }, secret: string): Promise<Uint8Array | null> {
   try { return await open(await kek(secret, unb64(w.salt), w.iter), w); } catch { return null; }
 }
 
-/** Dati del database: IV di 12 byte seguito dal testo cifrato. */
 export async function encryptData(dek: Uint8Array, plain: Uint8Array): Promise<Uint8Array> {
   const iv = rand(12);
   const ct = new Uint8Array(await subtle().encrypt({ name: 'AES-GCM', iv: iv as BufferSource, additionalData: AAD as BufferSource }, await aesKey(dek), plain as BufferSource));
@@ -54,7 +49,6 @@ export async function decryptData(dek: Uint8Array, blob: Uint8Array): Promise<Ui
 export const sealWithDek = async (dek: Uint8Array, data: Uint8Array) => seal(await aesKey(dek), data);
 export const openWithDek = async (dek: Uint8Array, box: { iv: string; ct: string }) => open(await aesKey(dek), box);
 
-// ---------- codice di recupero ----------
 const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 export function base32(b: Uint8Array): string {
   let bits = 0, val = 0, out = '';
@@ -68,11 +62,9 @@ export function unbase32(s: string): Uint8Array {
   for (const c of clean) { val = (val << 5) | B32.indexOf(c); bits += 5; if (bits >= 8) { out.push((val >>> (bits - 8)) & 255); bits -= 8; } }
   return new Uint8Array(out);
 }
-/** 25 byte casuali in gruppi da 5 caratteri: XXXXX-XXXXX-… (40 caratteri). */
 export const newRecoveryCode = () => base32(rand(25)).match(/.{5}/g)!.join('-');
 export const normalizeRecovery = (s: string) => s.toUpperCase().replace(/[^A-Z2-7]/g, '').match(/.{1,5}/g)?.join('-') || '';
 
-// ---------- TOTP (RFC 6238, SHA-1, 6 cifre, 30 secondi) ----------
 export async function totp(secret: Uint8Array, time = Date.now(), step = 30, digits = 6): Promise<string> {
   const counter = Math.floor(time / 1000 / step);
   const msg = new Uint8Array(8);
@@ -85,7 +77,6 @@ export async function totp(secret: Uint8Array, time = Date.now(), step = 30, dig
   return String(n % 10 ** digits).padStart(digits, '0');
 }
 
-/** Accetta il codice dell'intervallo corrente e di quelli adiacenti (orologi non sincronizzati). */
 export async function verifyTotp(secret: Uint8Array, code: string, time = Date.now()): Promise<boolean> {
   const c = code.replace(/\s/g, '');
   if (!/^\d{6}$/.test(c)) return false;
@@ -96,7 +87,6 @@ export async function verifyTotp(secret: Uint8Array, code: string, time = Date.n
 export const totpUri = (secret: Uint8Array, user: string) =>
   `otpauth://totp/${encodeURIComponent('Marea:' + user)}?secret=${base32(secret)}&issuer=Marea&algorithm=SHA1&digits=6&period=30`;
 
-// ---------- PKCE ----------
 export async function pkce() {
   const verifier = b64url(rand(32));
   const challenge = b64url(new Uint8Array(await subtle().digest('SHA-256', enc.encode(verifier))));

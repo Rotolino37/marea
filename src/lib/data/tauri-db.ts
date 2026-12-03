@@ -13,7 +13,6 @@ export async function openTauriDb(): Promise<Db> {
     close: async () => { await sql.close(); },
   };
   await db.execute('PRAGMA foreign_keys = ON');
-  // copia di sicurezza prima di ogni aggiornamento dello schema
   await migrate(db, async (from, to) => { await invoke('backup_db', { tag: `schema-v${from}-to-v${to}` }); });
   return db;
 }

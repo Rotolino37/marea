@@ -1,7 +1,7 @@
 <script lang="ts">
   import { mtable } from '../ui/mtable';
   import { app } from '../stores/app.svelte';
-  import { markets, type Rating as RatingKey } from '../stores/markets.svelte';
+  import { type StockList, markets, type Rating as RatingKey } from '../stores/markets.svelte';
   import { t, tk } from '../i18n/index.svelte';
   import { COMMODITIES, COMMODITY_GROUPS, SECTORS, STOCKS, stockBySymbol, type CommodityGroup } from '../market/universe';
   import { bigMoney, money, num, pct, timeIt, tone } from '../core/format';
@@ -16,7 +16,20 @@
 
   type Tab = 'stocks' | 'commodities' | 'sectors';
   let tab = $state<Tab>((app.settings.mk_tab as Tab) || 'stocks');
-  let list = $state<'trending' | 'mine'>('trending');
+  type ListKind = StockList | 'mine';
+  const LISTS: [ListKind, string][] = [['trending', tk('Trending')], ['most_actives', tk('Più scambiati')], ['day_gainers', tk('Rialzi')], ['day_losers', tk('Ribassi')], ['all', tk('Tutti i titoli')], ['mine', tk('La mia lista')]];
+  let list = $state<ListKind>((LISTS.find((l) => l[0] === app.settings.mk_list)?.[0]) || 'trending');
+  let rows0 = $state<string[]>([]);
+  let clist = $state<'all' | 'mine'>('all');
+  function setList(k: ListKind) { list = k; sector = null; app.saveSetting('mk_list', k); loadRows(); }
+  async function loadRows() {
+    const k = list;
+    const syms = k === 'mine' ? markets.watchlist.filter((w) => w.kind !== 'commodity').map((w) => w.symbol) : await markets.loadList(k);
+    if (list !== k) return;
+    rows0 = syms;
+    await markets.loadQuotes(syms);
+    markets.loadConsensus(syms);
+  }
   let filter = $state<'all' | RatingKey | 'news'>('all');
   let sort = $state<'consensus' | 'change' | 'cap' | 'name'>('consensus');
   let layout = $state<'rows' | 'grid'>((app.settings.mk_layout as 'rows' | 'grid') || 'rows');
@@ -28,15 +41,21 @@
   const allComm = COMMODITIES.map((c) => c.symbol);
 
   async function refresh() {
-    await markets.loadTrending();
-    await markets.loadQuotes([...markets.trending, ...allStocks, ...allComm, ...markets.watchlist.map((w) => w.symbol)]);
-    markets.loadConsensus([...markets.trending, ...allStocks]);
+    await markets.loadList('trending');
+    await loadRows();
+    await markets.loadQuotes([...markets.trending.slice(0, 24), ...allComm, ...markets.watchlist.map((w) => w.symbol)]);
     markets.loadNews();
   }
   $effect(() => {
     untrack(refresh);
-    const i = setInterval(() => { if (!document.hidden) markets.loadQuotes([...markets.trending, ...allStocks, ...allComm]); }, 60_000);
+    const i = setInterval(() => { if (!document.hidden) markets.loadQuotes([...rows0, ...markets.trending.slice(0, 24), ...allComm]); }, 60_000);
     return () => clearInterval(i);
+  });
+  $effect(() => {
+    const sec = sector;
+    if (!sec) return;
+    const syms = SECTORS.find((s) => s.id === sec)!.stocks.map(([x]) => x);
+    untrack(() => { markets.loadQuotes(syms); markets.loadConsensus(syms); });
   });
 
   const nameOf = (s: string) => stockBySymbol.get(s)?.name || markets.consensus[s]?.name || markets.quotes[s]?.name || s;
@@ -45,7 +64,7 @@
   const stockRows = $derived.by(() => {
     const base = sector ? SECTORS.find((s) => s.id === sector)!.stocks.map(([s]) => s)
       : list === 'mine' ? markets.watchlist.filter((w) => w.kind !== 'commodity').map((w) => w.symbol)
-      : markets.trending;
+      : rows0;
     let rows = [...new Set(base)].map((s) => ({ s, q: markets.quotes[s], c: markets.consensus[s], n: filter === 'news' || sort === 'consensus' ? markets.mentions(s) : 0 }));
     if (filter === 'news') rows = rows.filter((r) => r.n > 0);
     else if (filter !== 'all') rows = rows.filter((r) => r.c?.rating === filter);
@@ -59,7 +78,7 @@
   });
 
   const commRows = $derived.by(() => {
-    let rows = COMMODITIES.filter((c) => (group === 'all' || c.group === group) && (list === 'trending' || markets.watched(c.symbol)));
+    let rows = COMMODITIES.filter((c) => (group === 'all' || c.group === group) && (clist === 'all' || markets.watched(c.symbol)));
     const r = rows.map((c) => ({ ...c, q: markets.quotes[c.symbol] }));
     return sort === 'name' ? r.sort((a, b) => t(a.name).localeCompare(t(b.name))) : r.sort((a, b) => Math.abs(b.q?.pct ?? 0) - Math.abs(a.q?.pct ?? 0));
   });
@@ -72,7 +91,6 @@
     return { ...s, rated: rated.length, buy, avg: ch.length ? ch.reduce((a, b) => a + b, 0) / ch.length : null };
   }));
 
-  // ricerca
   let query = $state('');
   let hits = $state<SearchHit[]>([]);
   let searching = $state(false);
@@ -124,7 +142,7 @@
     {#if sector}<button class="chip on" onclick={() => (sector = null)}>{t(SECTORS.find((s) => s.id === sector)!.name)} <Icon name="x" size={12} /></button>{/if}
   </div>
   <div class="filters">
-    <div class="seg"><button aria-pressed={list === 'trending' && !sector} onclick={() => { list = 'trending'; sector = null; }}>{t('Trending')}</button><button aria-pressed={list === 'mine' && !sector} onclick={() => { list = 'mine'; sector = null; }}>{t('La mia lista')}</button></div>
+    <div class="seg">{#each LISTS as [k, l]}<button aria-pressed={list === k && !sector} onclick={() => setList(k)}>{t(l)}</button>{/each}</div>
     <div class="chips">{#each FILTERS as [k, l]}<button class="chip" class:on={filter === k} onclick={() => (filter = k)}>{t(l)}</button>{/each}</div>
     <span class="grow"></span>
     <select bind:value={sort} aria-label={t('Ordina per')}>
@@ -169,7 +187,7 @@
 {:else if tab === 'commodities'}
   <div class="head2"><h2>{t('Materie prime')} <span class="live">LIVE</span></h2><span class="faint small">{t('Contratti futures quotati negli Stati Uniti, in dollari.')}</span></div>
   <div class="filters">
-    <div class="seg"><button aria-pressed={list === 'trending'} onclick={() => (list = 'trending')}>{t('Trending')}</button><button aria-pressed={list === 'mine'} onclick={() => (list = 'mine')}>{t('La mia lista')}</button></div>
+    <div class="seg"><button aria-pressed={clist === 'all'} onclick={() => (clist = 'all')}>{t('Tutte')}</button><button aria-pressed={clist === 'mine'} onclick={() => (clist = 'mine')}>{t('La mia lista')}</button></div>
     <div class="chips"><button class="chip" class:on={group === 'all'} onclick={() => (group = 'all')}>{t('Tutti')}</button>{#each COMMODITY_GROUPS as [k, l]}<button class="chip" class:on={group === k} onclick={() => (group = k)}>{t(l)}</button>{/each}</div>
     <span class="grow"></span>
     <select bind:value={sort} aria-label={t('Ordina per')}><option value="change">{t('Variazione %')}</option><option value="name">{t('Nome')}</option></select>
@@ -197,7 +215,7 @@
   <p class="muted intro">{t('Le società seguite, raggruppate per attività. Scegli un settore per vedere i titoli e il consenso corrente degli analisti.')}</p>
   <div class="sectors">
     {#each sectorStats as s (s.id)}
-      <button class="card sec" onclick={() => { sector = s.id; list = 'trending'; filter = 'all'; setTab('stocks'); }}>
+      <button class="card sec" onclick={() => { sector = s.id; filter = 'all'; setTab('stocks'); }}>
         <div class="top"><b>{t(s.name)}</b><span class="faint small">{t('{n} titoli', { n: s.stocks.length })}</span></div>
         <p>{t(s.desc)}</p>
         <div class="foot"><span class="small">{s.rated ? t('{a} su {b} con consenso Buy o superiore', { a: s.buy, b: s.rated }) : ''}</span>{#if s.avg != null}<span class="num small {tone(s.avg)}">{t('oggi')} {pct(s.avg)}</span>{/if}</div>
@@ -235,7 +253,6 @@
   .chip.on { background: var(--text); color: var(--bg); border-color: var(--text); }
   .grow { flex: 1; }
   .seg.icons button { padding: 0 8px; display: grid; place-items: center; }
-  /* altezze allineate: sezioni alte come la ricerca, filtri alti come l'ordinamento */
   .bar .seg { height: 42px; box-sizing: border-box; align-self: center; align-items: stretch; }
   .bar .seg button { min-height: 0; padding: 0 14px; font-size: 13px; }
   .filters .seg, .filters .chip, .filters select { height: 36px; min-height: 36px; box-sizing: border-box; }

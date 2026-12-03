@@ -1,4 +1,3 @@
-// Dati simulati per l'anteprima nel browser e per le immagini del README. Mai usati nell'app desktop.
 import type { Candle, Quote } from '../core/types';
 
 const BASE: Record<string, { p: number; cur: string; name: string; drift: number; vol: number }> = {
@@ -17,7 +16,6 @@ function gauss(r: () => number) { return Math.sqrt(-2 * Math.log(r() || 1e-9)) *
 
 const cache = new Map<string, Candle[]>();
 
-/** Candele giornaliere degli ultimi ~7 anni, costruite a ritroso dal prezzo attuale. */
 export function demoDaily(symbol: string): Candle[] {
   const hit = cache.get(symbol);
   if (hit) return hit;

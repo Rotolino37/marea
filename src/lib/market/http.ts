@@ -1,4 +1,3 @@
-// Richieste HTTP verso le fonti di prezzo. Nell'app passano da Rust (niente limiti CORS).
 import { isServer, isTauri, sessionLost } from '../platform';
 import { t } from '../i18n/index.svelte';
 
@@ -27,7 +26,6 @@ export async function getJson<T>(url: string): Promise<T> {
   try { return JSON.parse(body) as T; } catch { throw new NetError(t('risposta non valida')); }
 }
 
-/** Versione server: la richiesta passa dal server (solo verso le fonti di prezzo consentite). */
 async function viaServer(url: string, timeoutMs: number): Promise<string> {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs + 3000);

@@ -29,7 +29,6 @@
     const ticks = niceTicks(lo, hi, 4);
     lo = Math.min(lo, ticks[0]); hi = Math.max(hi, ticks[ticks.length - 1]);
     const Y = (v: number) => MT + (1 - (v - lo) / (hi - lo || 1)) * ih;
-    // la curva si spezza a ogni versamento: lo smussamento vale fra un versamento e l'altro, il salto resta netto
     const yv = (p: SeriesPoint) => (mode === 'gain' ? p.gain : p.value);
     const segs: SeriesPoint[][] = [];
     let seg: SeriesPoint[] = [];
@@ -44,7 +43,6 @@
       const xy = downsample(sg, n, yv).map((p) => [X(p.t), Y(yv(p))] as [number, number]);
       return style === 'linear' ? xy.map(([x, y], i) => `${i || k ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join('') : monotonePath(xy, k === 0);
     }).join('');
-    // candele: apertura = chiusura del periodo precedente, massimo e minimo dei valori giornalieri del periodo
     const candles: { x: number; w: number; o: number; h: number; l: number; c: number; d0: string; d1: string }[] = [];
     if (style === 'candle') {
       const maxC = Math.max(8, Math.floor(iw / 12));
@@ -60,7 +58,6 @@
       const w = Math.max(2, Math.min(14, (iw / candles.length) * 0.7));
       for (const cd of candles) cd.w = w;
     }
-    // versato: gradini (cambia solo con i versamenti)
     let inv = '', invRev = '';
     const steps: [number, number][] = [];
     if (mode === 'value') {
@@ -153,13 +150,13 @@
         <path d={g.area} fill="url(#{uid}a)" clip-path="url(#{uid}z1)" class="fadein" />
         <path d={g.area} fill="url(#{uid}l)" clip-path="url(#{uid}z2)" class="fadein" />
       {/if}
-      {#if style === 'candle'}
-        <!-- nessuna linea: le candele bastano -->
-      {:else if mode === 'gain'}
-        <path d={g.main} fill="none" stroke="var(--gain-line)" stroke-width="2.2" clip-path="url(#{uid}z1)" pathLength="1" class="draw" />
-        <path d={g.main} fill="none" stroke="var(--loss-line)" stroke-width="2.2" clip-path="url(#{uid}z2)" pathLength="1" class="draw" />
-      {:else}
-        <path d={g.main} fill="none" stroke={lineColor} stroke-width="2.4" pathLength="1" class="draw" />
+      {#if style !== 'candle'}
+        {#if mode === 'gain'}
+          <path d={g.main} fill="none" stroke="var(--gain-line)" stroke-width="2.2" clip-path="url(#{uid}z1)" pathLength="1" class="draw" />
+          <path d={g.main} fill="none" stroke="var(--loss-line)" stroke-width="2.2" clip-path="url(#{uid}z2)" pathLength="1" class="draw" />
+        {:else}
+          <path d={g.main} fill="none" stroke={lineColor} stroke-width="2.4" pathLength="1" class="draw" />
+        {/if}
       {/if}
 
       {#if hp}

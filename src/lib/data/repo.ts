@@ -1,4 +1,3 @@
-// Operazioni sui dati dell'app.
 import { fingerprints } from '../core/build';
 import type { Series } from '../core/engine';
 import type { Account, AliasLink, ImportRecord, ImportRow, Instrument, Kind, Tx } from '../core/types';
@@ -40,7 +39,6 @@ export async function renameAccount(db: Db, id: number, name: string) {
   await db.execute('UPDATE accounts SET name = $1 WHERE id = $2', [name.trim(), id]);
 }
 
-/** Quali righe sono già nel database (indici nel lotto). */
 export async function findDuplicates(db: Db, accountId: number, rows: ImportRow[]): Promise<Set<number>> {
   const fps = await fingerprints(accountId, rows);
   const dup = new Set<number>();

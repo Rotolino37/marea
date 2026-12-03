@@ -1,8 +1,3 @@
-//! Connettore MCP locale, in sola lettura.
-//!
-//! `marea --mcp` parla JSON-RPC su stdin/stdout (trasporto stdio di MCP) e risponde leggendo
-//! `mcp-snapshot.json`, che l'app scrive nella sua cartella dati solo se l'utente ha attivato
-//! il connettore nelle impostazioni. Nessuna rete, nessuna scrittura, nessun accesso al database.
 
 use serde_json::{json, Value};
 use std::io::{BufRead, Write};
@@ -12,7 +7,6 @@ pub const SNAPSHOT: &str = "mcp-snapshot.json";
 const IDENTIFIER: &str = "io.github.rotolino37.marea";
 const PROTOCOL: &str = "2025-06-18";
 
-/// Stessa cartella usata dall'app (app_config_dir di Tauri), calcolata senza avviare Tauri.
 pub fn config_dir() -> Option<PathBuf> {
     let base = if cfg!(target_os = "windows") {
         std::env::var_os("APPDATA").map(PathBuf::from)
@@ -145,7 +139,7 @@ fn call(name: &str, args: &Value) -> Result<Value, String> {
 fn handle(msg: &Value) -> Option<Value> {
     let id = msg.get("id").cloned();
     let method = msg.get("method").and_then(Value::as_str).unwrap_or("");
-    let id = id?; // le notifiche non hanno risposta
+    let id = id?;
     let result = match method {
         "initialize" => {
             let want = msg["params"]["protocolVersion"].as_str().unwrap_or(PROTOCOL);
@@ -176,7 +170,6 @@ fn handle(msg: &Value) -> Option<Value> {
     })
 }
 
-/// Ciclo principale: una richiesta JSON per riga, una risposta per riga.
 pub fn serve() {
     let stdin = std::io::stdin();
     let mut out = std::io::stdout().lock();

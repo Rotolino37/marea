@@ -24,12 +24,11 @@
   let whole = $state(app.settings.invest_whole !== '0');
   let saveTarget = $state(true);
 
-  // all'apertura: titoli in portafoglio con il loro peso (o l'obiettivo salvato)
   $effect(() => { if (open) untrack(init); });
   function init() {
     step = 1; query = ''; hits = []; err = '';
     let saved: Record<string, number> = {};
-    try { saved = JSON.parse(app.settings.target_alloc || '{}'); } catch { /* */ }
+    try { saved = JSON.parse(app.settings.target_alloc || '{}'); } catch {}
     rows = r.positions.filter((p) => p.symbol && p.price > 0).map((p) => ({
       key: p.symbol!, symbol: p.symbol!, name: p.name, price: p.price, value: p.value, held: true, on: true, target: saved[p.symbol!] ?? 0, isin: p.inst?.isin ?? null,
     }));
@@ -37,7 +36,6 @@
     if (!Object.keys(saved).length) defaults();
   }
 
-  /** Percentuali di partenza: pesi attuali arrotondati al 5% (45,4 · 28,4 · 25,5 → 45 · 30 · 25). */
   function defaults() {
     const sel = rows.filter((x) => x.on);
     const w = roundWeights(sel.map((x) => x.value));
@@ -45,7 +43,6 @@
     rows.filter((x) => !x.on).forEach((x) => (x.target = 0));
   }
 
-  // fase 1: ricerca di altri strumenti
   let query = $state('');
   let hits = $state<SearchHit[]>([]);
   let searching = $state(false);
@@ -64,10 +61,9 @@
       const q = await getQuote(app.db!, { symbol, isin: row.isin, type: null });
       const x = rows.find((y) => y.symbol === symbol);
       if (x && q.price) { x.price = toEur(q.price, q.currency, app.market, null); x.name = name || q.name || symbol; }
-    } catch { /* prezzo non disponibile: si può inserire a mano */ }
+    } catch {}
   }
 
-  // strumento inserito a mano (non quotato o non trovato)
   let manualOpen = $state(false);
   let mName = $state('');
   let mIsin = $state('');
@@ -101,7 +97,7 @@
   async function copyList() {
     if (!plan) return;
     const lines = plan.buys.filter((b) => b.qty > 0).map((b) => { const x = sel.find((y) => y.key === b.key)!; return `${x.symbol}${x.isin ? ` (${x.isin})` : ''}: ${t('compra {q} a circa {p}', { q: fmtQty(b.qty), p: money(x.price, 'EUR') })}`; });
-    try { await navigator.clipboard.writeText(lines.join('\n')); app.toast(t('Elenco copiato.'), 'ok'); } catch { /* */ }
+    try { await navigator.clipboard.writeText(lines.join('\n')); app.toast(t('Elenco copiato.'), 'ok'); } catch {}
   }
   const STEPS = [tk('Strumenti'), tk('Importo e percentuali'), tk('Cosa comprare')];
 </script>

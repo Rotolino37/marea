@@ -1,4 +1,3 @@
-// Riconoscimento della riga di intestazione, delle colonne e del formato della banca.
 import { norm, type Cell, type Grid } from './parse';
 import { tk } from '../i18n/index.svelte';
 
@@ -9,7 +8,6 @@ export type FieldKey =
 
 export interface FieldDef { key: FieldKey; label: string; required?: boolean; hint?: string; syn: string[] }
 
-/** Sinonimi multilingua (IT, EN, DE, FR, ES, NL) già normalizzati con norm(). */
 export const FIELDS: FieldDef[] = [
   { key: 'date', label: tk('Data operazione'), required: true, syn: ['data operazione', 'data op', 'data contabile', 'data contabilizzazione', 'data esecuzione', 'data', 'date', 'datetime', 'booking date', 'transaction date', 'trade date', 'posting date', 'completed date', 'buchungstag', 'buchungsdatum', 'datum', 'fecha', 'fecha operacion', 'date operation', 'date de l operation', 'transactiedatum'] },
   { key: 'time', label: tk('Ora'), syn: ['ora', 'time', 'uhrzeit', 'heure', 'hora', 'tijd'] },
@@ -38,7 +36,6 @@ export type Mapping = Partial<Record<FieldKey, number | null>>;
 
 export interface BankFormat { id: string; name: string; note?: string; test: (h: string[]) => boolean }
 
-/** Formati noti: servono per dire all'utente cosa abbiamo riconosciuto e per alcune regole. */
 export const BANK_FORMATS: BankFormat[] = [
   { id: 'fineco', name: 'Fineco', test: (h) => h.includes('data operazione') && h.includes('entrate') && h.includes('uscite') && h.includes('descrizione completa') },
   { id: 'degiro', name: 'DEGIRO', note: tk('Le vendite hanno quantità negativa.'), test: (h) => h.some((x) => /isin/.test(x)) && h.some((x) => /^(borsa|referenzborse|reference exchange|beurs|bourse de reference|borsa di riferimento)$/.test(x) || x.includes('referenz')) && h.some((x) => /^(totale|total|gesamt|totaal)$/.test(x)) },
@@ -54,7 +51,7 @@ export function scoreHeader(h: Cell, f: FieldDef): number {
   if (!n) return 0;
   let best = 0;
   f.syn.forEach((s, i) => {
-    const early = 1 - i / (f.syn.length * 4); // i primi sinonimi pesano un po' di più
+    const early = 1 - i / (f.syn.length * 4);
     if (n === s) best = Math.max(best, 3 * early + 0.5);
     else if (s.length >= 4 && n.length >= 4 && (n.startsWith(s + ' ') || n.endsWith(' ' + s))) best = Math.max(best, 1.6 * early);
     else if (s.length >= 5 && n.includes(s)) best = Math.max(best, 1.2 * early);
@@ -62,7 +59,6 @@ export function scoreHeader(h: Cell, f: FieldDef): number {
   return best;
 }
 
-/** Indice della riga di intestazione fra le prime 80 righe (-1 se non trovata). */
 export function detectHeader(grid: Grid): number {
   let bestI = -1, bestScore = 1.5;
   for (let i = 0; i < Math.min(80, grid.length); i++) {
@@ -76,7 +72,6 @@ export function detectHeader(grid: Grid): number {
       for (const f of FIELDS) { const s = scoreHeader(c, f); if (s > m) { m = s; mk = f.key; } }
       if (mk && m >= 1.2 && !used.has(mk)) { hits += m >= 2.5 ? 1.2 : 0.6; used.add(mk); }
     }
-    // le righe di dati hanno numeri: penalizza
     if (r.some((c) => typeof c === 'number' || c instanceof Date)) hits -= 1;
     if (hits > bestScore) { bestScore = hits; bestI = i; }
   }
@@ -96,7 +91,6 @@ export function signatureOf(headers: string[]): string {
   return headers.map(norm).filter(Boolean).join('|');
 }
 
-/** Associazione automatica colonna → campo, ogni colonna usata una volta sola. */
 export function autoMap(headers: string[], grid: Grid, hdr: number): Mapping {
   const cand: { ci: number; k: FieldKey; s: number }[] = [];
   headers.forEach((h, ci) => FIELDS.forEach((f) => { const s = scoreHeader(h, f); if (s > 0) cand.push({ ci, k: f.key, s }); }));
@@ -108,7 +102,6 @@ export function autoMap(headers: string[], grid: Grid, hdr: number): Mapping {
     map[c.k] = c.ci; usedC.add(c.ci);
   }
   const sample = (ci: number) => grid.slice(hdr + 1, hdr + 40).map((r) => r?.[ci]).filter((v) => v != null && v !== '');
-  // "Valuta" da sola: in italiano può essere la data valuta oppure la divisa
   headers.forEach((h, ci) => {
     if (norm(h) !== 'valuta' || usedC.has(ci)) return;
     const s = sample(ci);
@@ -116,14 +109,12 @@ export function autoMap(headers: string[], grid: Grid, hdr: number): Mapping {
     else if (map.valuedate == null) map.valuedate = ci;
     usedC.add(ci);
   });
-  // una colonna "descrizione"/"nome" che contiene solo ISIN è la colonna ISIN
   for (const k of ['description', 'security', 'ticker'] as FieldKey[]) {
     const ci = map[k];
     if (ci == null || map.isin != null) continue;
     const s = sample(ci);
     if (s.length > 3 && s.every((v) => /^[A-Z]{2}[A-Z0-9]{9}\d$/.test(String(v).trim()))) { map.isin = ci; map[k] = null; }
   }
-  // "Prodotto"/"Name" in un file con ISIN è il nome del titolo, non la descrizione dell'operazione
   if (map.isin != null && map.security == null && map.description != null) {
     const h = norm(headers[map.description!]);
     if (/^(prodotto|product|produkt|produit|producto|name|nome)$/.test(h)) {
@@ -135,7 +126,6 @@ export function autoMap(headers: string[], grid: Grid, hdr: number): Mapping {
   return map;
 }
 
-/** Colonna vuota subito a destra di un importo, con codici valuta: formato DEGIRO. */
 export function adjacentCurrency(headers: string[], grid: Grid, hdr: number, ci: number | null | undefined): number | null {
   if (ci == null) return null;
   const n = ci + 1;

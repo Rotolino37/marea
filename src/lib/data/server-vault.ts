@@ -1,4 +1,3 @@
-// Portafoglio sul server: cifrato e decifrato solo nel browser (AES-256-GCM con la chiave dati dell'utente).
 import { api, ApiError } from '../platform';
 import { decryptData, encryptData } from '../core/vaultcrypto';
 import type { ServerHeader } from '../core/accountcrypto';
@@ -20,7 +19,6 @@ async function download(): Promise<Uint8Array | null> {
   return new Uint8Array(await r.arrayBuffer());
 }
 
-/** Apre il portafoglio dell'utente (o ne crea uno vuoto al primo accesso). */
 export async function openServerDb(dek: Uint8Array, header: ServerHeader, version: number, onProblem: (p: SaveProblem, e: unknown) => void): Promise<Db & { persist(): Promise<void>; exportBytes(): Uint8Array; dirty(): boolean }> {
   session = { dek, header, version };
   const blob = await download();
@@ -41,7 +39,6 @@ export async function openServerDb(dek: Uint8Array, header: ServerHeader, versio
   return db;
 }
 
-/** Sostituisce il portafoglio con un file .db di Marea (per esempio salvato dall'app desktop). */
 export async function checkDbFile(bytes: Uint8Array): Promise<void> {
   const head = new TextDecoder().decode(bytes.subarray(0, 15));
   if (head !== 'SQLite format 3') throw new Error(tk('Il file non è un database di Marea.'));
@@ -53,7 +50,6 @@ export async function checkDbFile(bytes: Uint8Array): Promise<void> {
   } finally { d.close(); }
 }
 
-/** Forza il salvataggio sulla versione attuale del server (dopo un conflitto scelto dall'utente). */
 export async function adoptServerVersion() {
   const r = await api<{ version: number }>('/api/vault');
   if (session) session.version = r.version;

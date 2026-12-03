@@ -1,4 +1,3 @@
-// Portafoglio dimostrativo per l'anteprima nel browser (mai nell'app desktop).
 import { fingerprints } from '../core/build';
 import type { ImportRow } from '../core/types';
 import type { Db } from '../data/db';

@@ -1,12 +1,9 @@
-// Richieste verso l'esterno per conto del browser (che non può farle per i limiti CORS).
-// Solo destinazioni note, solo https, mai verso indirizzi della rete locale.
 import { request } from 'node:https';
 import { lookup as dnsLookup } from 'node:dns';
 import { isIP } from 'node:net';
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
 
-/** Fonti dei prezzi e controllo aggiornamenti: le stesse permesse all'app desktop. */
 const PROXY_ALLOW: [string, RegExp][] = [
   ['query1.finance.yahoo.com', /^\//],
   ['query2.finance.yahoo.com', /^\//],
@@ -14,7 +11,6 @@ const PROXY_ALLOW: [string, RegExp][] = [
   ['api.github.com', /^\/repos\/Rotolino37\/marea\//],
 ];
 
-/** Testate predefinite della sezione Notizie. Altri feed solo se l'amministratore li consente. */
 export const FEED_HOSTS = new Set([
   'news.google.com', 'feeds.bloomberg.com', 'www.ft.com', 'feeds.content.dowjones.io', 'www.cnbc.com', 'www.economist.com',
   'finance.yahoo.com', 'www.ilsole24ore.com', 'www.handelsblatt.com', 'syndication.lesechos.fr', 'e00-expansion.uecdn.es',
@@ -27,7 +23,6 @@ export function proxyAllowed(raw: string): URL | null {
   return PROXY_ALLOW.some(([h, p]) => u.hostname === h && p.test(u.pathname)) ? u : null;
 }
 
-// ---------- blocco degli indirizzi privati (SSRF) ----------
 export function privateAddress(ip: string): boolean {
   if (isIP(ip) === 4) {
     const [a, b] = ip.split('.').map(Number);
@@ -39,7 +34,6 @@ export function privateAddress(ip: string): boolean {
   return x === '::' || x === '::1' || x.startsWith('fc') || x.startsWith('fd') || x.startsWith('fe8') || x.startsWith('fe9') || x.startsWith('fea') || x.startsWith('feb') || x.startsWith('ff') || x.startsWith('64:ff9b');
 }
 
-/** La verifica avviene al momento della connessione: niente DNS rebinding. */
 const safeLookup: typeof dnsLookup = ((host: string, opts: any, cb: any) => {
   dnsLookup(host, { ...opts, all: true }, (err, addrs: any) => {
     if (err) return cb(err);
@@ -66,7 +60,6 @@ export function get(url: URL, { headers = {}, timeoutMs = 12_000, maxBytes = 5_0
   });
 }
 
-/** Segue fino a 3 reindirizzamenti, ciascuno controllato con lo stesso criterio. */
 export async function getFollow(url: URL, allow: (u: URL) => boolean, opts: Parameters<typeof get>[1] = {}): Promise<Got> {
   let cur = url;
   for (let i = 0; i < 4; i++) {
@@ -81,7 +74,6 @@ export async function getFollow(url: URL, allow: (u: URL) => boolean, opts: Para
   throw new Error('troppi reindirizzamenti');
 }
 
-// ---------- consenso degli analisti (Yahoo, con cookie e crumb) ----------
 let ySession: { cookies: string[]; crumb: string; at: number } | null = null;
 
 async function crumb() {
@@ -117,8 +109,20 @@ export async function yahooSummary(symbols: string[]) {
   return out;
 }
 
+export async function yahooGet(path: string): Promise<unknown> {
+  const ok = ['/v7/finance/quote?', '/v1/finance/screener/predefined/saved?', '/v1/finance/trending/'].some((p) => path.startsWith(p));
+  if (!ok || path.includes('..') || path.length > 2000) throw new Error('percorso non consentito');
+  for (let i = 0; i < 2; i++) {
+    const s = await crumb();
+    const r = await get(new URL(`https://query2.finance.yahoo.com${path}${path.includes('?') ? '&' : '?'}crumb=${encodeURIComponent(s.crumb)}`), { headers: { Cookie: s.cookies.join('; ') } });
+    if (r.status === 401 || r.status === 403) { ySession = null; continue; }
+    if (r.status !== 200) throw new Error(`HTTP ${r.status}`);
+    return JSON.parse(r.body.toString('utf8'));
+  }
+  throw new Error('sessione Yahoo non disponibile');
+}
+
 const DETAIL_FULL = 'price,summaryDetail,defaultKeyStatistics,financialData,assetProfile,recommendationTrend,calendarEvents,fundProfile,topHoldings,upgradeDowngradeHistory';
-/** Scheda completa di uno strumento (stessi moduli dell'app desktop). */
 export async function yahooDetail(sym: string): Promise<unknown> {
   if (!/^[A-Za-z0-9.=^-]{1,24}$/.test(sym)) throw new Error('simbolo non valido');
   let last = 'dati non disponibili';
@@ -127,7 +131,7 @@ export async function yahooDetail(sym: string): Promise<unknown> {
     const r = await get(new URL(`https://query2.finance.yahoo.com/v10/finance/quoteSummary/${encodeURIComponent(sym)}?modules=${modules}&crumb=${encodeURIComponent(s.crumb)}`), { headers: { Cookie: s.cookies.join('; ') } });
     if (r.status === 401 || r.status === 403) { ySession = null; last = 'sessione scaduta'; continue; }
     let j: any = null;
-    try { j = JSON.parse(r.body.toString('utf8')); } catch { /* */ }
+    try { j = JSON.parse(r.body.toString('utf8')); } catch {}
     const res = j?.quoteSummary?.result?.[0];
     if (res) return res;
     last = j?.quoteSummary?.error?.description || last;
@@ -148,4 +152,44 @@ export async function fetchFeeds(urls: string[], allowCustom: boolean) {
       return { url: raw, body: r.body.toString('utf8') };
     } catch (e) { return { url: raw, error: (e as Error).message }; }
   }));
+}
+
+const MODELS = 'https://storage.googleapis.com/bergamot-models-sandbox/';
+
+export function modelPathOk(p: string) { return /^0\.3\.3\/(registry\.json|[a-z]{4}\/[A-Za-z0-9._-]{1,80})$/.test(p); }
+
+export async function modelFile(p: string, dir: string): Promise<Buffer> {
+  const { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync } = await import('node:fs');
+  const { dirname, join } = await import('node:path');
+  const file = join(dir, p);
+  if (existsSync(file)) return readFileSync(file);
+  const r = await get(new URL(MODELS + p), { timeoutMs: 120_000, maxBytes: 80_000_000 });
+  if (r.status !== 200) throw new Error(`HTTP ${r.status}`);
+  if (!p.endsWith('registry.json')) {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file + '.tmp', r.body);
+    renameSync(file + '.tmp', file);
+  }
+  return r.body;
+}
+
+export async function deeplCall(key: string, path: string, body: unknown): Promise<{ status: number; data: unknown }> {
+  if (!/^[A-Za-z0-9-]{20,60}(:fx)?$/.test(key)) return { status: 403, data: null };
+  if (path !== 'translate' && path !== 'usage') return { status: 400, data: null };
+  const host = key.endsWith(':fx') ? 'api-free.deepl.com' : 'api.deepl.com';
+  const payload = body ? Buffer.from(JSON.stringify(body)) : null;
+  if (payload && payload.length > 128 * 1024) return { status: 413, data: null };
+  const { request } = await import('node:https');
+  return new Promise((ok, ko) => {
+    const req = request({ host, path: `/v2/${path}`, method: payload ? 'POST' : 'GET', timeout: 20_000,
+      headers: { Authorization: `DeepL-Auth-Key ${key}`, ...(payload ? { 'Content-Type': 'application/json', 'Content-Length': payload.length } : {}) } }, (res) => {
+      const chunks: Buffer[] = [];
+      res.on('data', (c: Buffer) => chunks.push(c));
+      res.on('end', () => { let data: unknown = null; try { data = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { data = null; } ok({ status: res.statusCode || 0, data }); });
+    });
+    req.on('timeout', () => req.destroy(new Error('tempo scaduto')));
+    req.on('error', ko);
+    if (payload) req.write(payload);
+    req.end();
+  });
 }

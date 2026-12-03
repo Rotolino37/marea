@@ -42,7 +42,6 @@
     getCandles(s, p, i).then((c) => { candles = c; }).catch((e) => { error = (e as Error).message; candles = []; }).finally(() => { loading = false; });
   });
 
-  /** Conversione tra valuta di quotazione e valuta scelta, al cambio storico del giorno. */
   const fx = (t: number | null, from: string, to: string): number => {
     if (from === to) return 1;
     const s = fxSymbol('USD');

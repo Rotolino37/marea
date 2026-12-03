@@ -1,5 +1,3 @@
-// Tabelle sul telefono: ogni riga diventa una scheda con etichetta e valore.
-// L'azione copia il testo delle intestazioni nelle celle (data-l); la disposizione è nel CSS (.cards-m).
 export function mtable(table: HTMLTableElement) {
   table.classList.add('cards-m');
   const apply = () => {

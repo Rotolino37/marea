@@ -1,4 +1,3 @@
-// Classificazione dei movimenti: dal testo della descrizione o dalla colonna "tipo".
 import { norm, parseNum, type DecimalStyle } from './parse';
 import type { Kind } from './types';
 import { tk } from '../i18n/index.svelte';
@@ -14,7 +13,6 @@ const RX = {
   transfer: /bonifico|giroconto|accredito|versamento|prelievo|trasferimento|\bsepa\b|transfer|\bwire\b|deposit|withdraw|uberweisung|überweisung|virement|incasso|stipendio|salary|spostamento|ricarica|top.?up|einzahlung|auszahlung|storting|opname|ideal|sofort/i,
 };
 
-/** Tipo dalla colonna "tipo operazione" (valori come BUY, Kauf, SELL - MARKET, Distribution…). */
 export function kindFromType(raw: string): Kind | null {
   const v = norm(raw);
   if (!v) return null;
@@ -55,7 +53,6 @@ export function extractAlias(t: string): string | null {
 
 export interface TextClass { kind: Kind; sure: boolean; alias?: string | null; quantity?: number | null }
 
-/** Classificazione dal solo testo (estratti conto bancari senza colonne titolo/quantità). */
 export function classifyText(desc: string, full: string, amount: number, style: DecimalStyle): TextClass {
   const d = desc || '', t = `${d} ${full || ''}`.trim();
   const qty = extractQty(full || d, style) ?? extractQty(t, style);
@@ -71,14 +68,12 @@ export function classifyText(desc: string, full: string, amount: number, style: 
   return { kind: amount >= 0 ? 'deposit' : 'withdrawal', sure: false };
 }
 
-/** Chiave per raggruppare righe simili ("Bonifico Istantaneo", "BUY - MARKET"…), senza numeri e date. */
 export function groupKey(typeRaw: string | null, desc: string): string {
   if (typeRaw && typeRaw.trim()) return 'tipo:' + norm(typeRaw);
   const words = norm(desc).split(' ').filter((w) => w && !/\d/.test(w)).slice(0, 3);
   return 'desc:' + (words.join(' ') || '(vuota)');
 }
 
-/** Sottocategoria fiscale, per il dettaglio del report. */
 export function taxSub(text: string): string {
   const x = norm(text);
   if (/bollo/.test(x)) return tk('Imposta di bollo');
@@ -87,7 +82,6 @@ export function taxSub(text: string): string {
   return tk('Ritenute su dividendi e interessi');
 }
 
-/** Righe da non contabilizzare (stato "in attesa", "pending", "non contabilizzato"…). */
 export function isPendingStatus(s: unknown): boolean {
   const v = norm(s);
   if (!v) return false;

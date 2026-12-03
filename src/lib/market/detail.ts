@@ -1,4 +1,3 @@
-// Scheda di uno strumento: dati di Yahoo Finance (quoteSummary) letti dall'app desktop o dal server.
 import { api, isLive, isServer } from '../platform';
 import { demoDaily } from './demo';
 
@@ -28,7 +27,6 @@ const n = (x: any): number | null => { const v = x && typeof x === 'object' ? x.
 const s = (x: any): string | null => (typeof x === 'string' && x.trim() ? x.trim() : null);
 const ms = (x: any): number | null => { const v = n(x); return v ? v * 1000 : null; };
 
-/** Converte la risposta grezza in una struttura stabile (moduli e campi possono mancare). */
 export function parseDetail(symbol: string, r: any): Detail {
   const p = r?.price || {}, sd = r?.summaryDetail || {}, ks = r?.defaultKeyStatistics || {}, fd = r?.financialData || {};
   const ap = r?.assetProfile || {}, fp = r?.fundProfile || {}, th = r?.topHoldings || {}, ce = r?.calendarEvents || {};
@@ -88,7 +86,6 @@ export async function fetchDetail(symbol: string, hint?: { name?: string; kind?:
   return d;
 }
 
-// ---------- anteprima nel browser: dati inventati ma coerenti ----------
 function demoRaw(symbol: string, hint?: { name?: string; kind?: string }) {
   const d = demoDaily(symbol);
   const last = d[d.length - 1].c, prev = d[d.length - 2].c;

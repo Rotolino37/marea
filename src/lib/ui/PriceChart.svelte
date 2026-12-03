@@ -37,7 +37,6 @@
     const VY = (v: number) => volTop + volH - (vmax ? (v / vmax) * volH : 0);
     const line = monotonePath(candles.map((c, i) => [X(i), Y(c.c)]));
     const area = `${line}L${X(n - 1).toFixed(1)} ${(MT + ih).toFixed(1)}L${X(0).toFixed(1)} ${(MT + ih).toFixed(1)}Z`;
-    // etichette dell'asse x: cambio di giorno/mese/anno
     const xt: { x: number; l: string }[] = [];
     const target = Math.max(3, Math.floor(iw / 110));
     const every = Math.max(1, Math.round(n / target));
@@ -48,7 +47,6 @@
     }
     const first = candles[0].c, last = candles[n - 1];
     const up = last.c >= first;
-    // marcatori: posizione sulla candela più vicina alla data dell'operazione
     const mk = markers.flatMap((m) => {
       if (m.t < candles[0].t - 864e5 || m.t > last.t + 864e5) return [];
       let a = 0, b = n - 1;

@@ -68,8 +68,8 @@
     map = autoMap(headers, grid, hdr);
     rules = {};
     if (prof) {
-      try { const m = JSON.parse(prof.mapping); if (m && Object.keys(m).length) { map = m; fromProfile = true; } } catch { /* */ }
-      try { rules = JSON.parse(prof.rules || '{}') || {}; } catch { /* */ }
+      try { const m = JSON.parse(prof.mapping); if (m && Object.keys(m).length) { map = m; fromProfile = true; } } catch {}
+      try { rules = JSON.parse(prof.rules || '{}') || {}; } catch {}
     }
   }
 

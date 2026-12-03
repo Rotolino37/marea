@@ -8,7 +8,6 @@
   type A = { symbol: string; op: 'above' | 'below'; price: number };
   const on = $derived(app.settings.alerts_on === '1');
   const list = $derived.by<A[]>(() => { try { return JSON.parse(app.settings.alerts || '[]'); } catch { return []; } });
-  // titoli in portafoglio e della watchlist
   const symbols = $derived([...new Set([...app.result.positions.map((p) => p.symbol).filter((s): s is string => !!s), ...markets.watchlist.map((w) => w.symbol)])]);
   let sym = $state('');
   let op = $state<'above' | 'below'>('below');

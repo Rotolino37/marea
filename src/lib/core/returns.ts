@@ -1,4 +1,3 @@
-// Rendimenti per anno: time-weighted (indipendente da quando versi), money-weighted (XIRR, tiene conto di quando versi), reale.
 import type { SeriesPoint } from './engine';
 import { xirr } from './plan';
 
@@ -23,7 +22,6 @@ export function yearlyReturns(s: SeriesPoint[], inflation = 2): { years: YearRet
     flows.push({ d: last.d, v: last.value });
     const firstD = flows[0]?.d;
     const days = firstD ? (Date.parse(last.d) - Date.parse(firstD)) / 864e5 : 0;
-    // XIRR annualizza: per un anno parziale riporto il rendimento al periodo effettivo
     const m = flows.length > 1 && days > 20 ? xirr(flows) : null;
     const mwr = m == null ? null : (Math.pow(1 + m / 100, Math.min(1, days / 365.25)) - 1) * 100;
     const twr = (growth - 1) * 100;

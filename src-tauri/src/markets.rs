@@ -1,5 +1,3 @@
-//! Dati di mercato che richiedono cookie o domini non noti in anticipo:
-//! consenso degli analisti da Yahoo Finance (serve un "crumb" di sessione) e feed RSS delle notizie.
 
 use serde_json::{json, Value};
 use std::sync::OnceLock;
@@ -24,7 +22,6 @@ fn client() -> Result<Client, String> {
         .map_err(|e| e.to_string())
 }
 
-/// Cookie di sessione e crumb: fc.yahoo.com imposta il cookie, getcrumb restituisce il token.
 async fn crumb(s: &mut Session) -> Result<String, String> {
     if let Some(c) = &s.crumb { return Ok(c.clone()); }
     let _ = s.client.get("https://fc.yahoo.com").send().await;
@@ -35,7 +32,6 @@ async fn crumb(s: &mut Session) -> Result<String, String> {
     Ok(c)
 }
 
-/// Consenso degli analisti, prezzo obiettivo, capitalizzazione e nome per ogni simbolo.
 #[tauri::command]
 pub async fn yahoo_summary(symbols: Vec<String>) -> Result<Vec<Value>, String> {
     let mut guard = session().lock().await;
@@ -79,8 +75,6 @@ pub async fn yahoo_summary(symbols: Vec<String>) -> Result<Vec<Value>, String> {
     Ok(out)
 }
 
-/// Scheda completa di uno strumento: dati di mercato, fondamentali, analisti, profilo, composizione degli ETF.
-/// Restituisce il primo risultato di quoteSummary così com'è; se alcuni moduli non esistono (futures, alcuni ETF) riprova con meno moduli.
 #[tauri::command]
 pub async fn yahoo_detail(symbol: String) -> Result<Value, String> {
     if symbol.is_empty() || symbol.len() > 24 || !symbol.chars().all(|c| c.is_ascii_alphanumeric() || ".=^-".contains(c)) {
@@ -107,6 +101,28 @@ pub async fn yahoo_detail(symbol: String) -> Result<Value, String> {
     Err(last)
 }
 
+#[tauri::command]
+pub async fn yahoo_get(path: String) -> Result<Value, String> {
+    const ALLOWED: [&str; 3] = ["/v7/finance/quote?", "/v1/finance/screener/predefined/saved?", "/v1/finance/trending/"];
+    if !ALLOWED.iter().any(|p| path.starts_with(p)) || path.contains("..") || path.len() > 2000 {
+        return Err("percorso non consentito".into());
+    }
+    let mut guard = session().lock().await;
+    if guard.is_none() { *guard = Some(Session { client: client()?, crumb: None }); }
+    let s = guard.as_mut().unwrap();
+    for _ in 0..2 {
+        let c = crumb(s).await?;
+        let sep = if path.contains('?') { '&' } else { '?' };
+        let url = format!("https://query2.finance.yahoo.com{}{}crumb={}", path, sep, urlencode(&c));
+        let r = s.client.get(&url).send().await.map_err(|e| e.to_string())?;
+        let st = r.status().as_u16();
+        if st == 401 || st == 403 { s.crumb = None; continue; }
+        if st != 200 { return Err(format!("HTTP {}", st)); }
+        return r.bytes().await.ok().and_then(|b| serde_json::from_slice(&b).ok()).ok_or_else(|| "risposta non valida".to_string());
+    }
+    Err("sessione Yahoo non disponibile".into())
+}
+
 fn urlencode(s: &str) -> String {
     s.bytes().map(|b| match b {
         b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => (b as char).to_string(),
@@ -114,7 +130,6 @@ fn urlencode(s: &str) -> String {
     }).collect()
 }
 
-/// Scarica più feed RSS/Atom in parallelo. Solo https; ogni feed al massimo 2 MB.
 #[tauri::command]
 pub async fn fetch_feeds(urls: Vec<String>) -> Result<Vec<Value>, String> {
     let c = Client::builder().user_agent(UA).timeout(std::time::Duration::from_secs(12)).build().map_err(|e| e.to_string())?;

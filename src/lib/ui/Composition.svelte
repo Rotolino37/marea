@@ -16,7 +16,6 @@
     return it.map((x) => { const f = x.v / tot; const o = { ...x, f, s: acc }; acc += f; return o; });
   });
 
-  // vista: barra ↔ ciambella, con la linea che si arrotola in un cerchio
   const initial: 'bar' | 'ring' = app.settings.composition_view === 'bar' ? 'bar' : 'ring';
   let view = $state<'bar' | 'ring'>(initial);
   let k = $state(initial === 'ring' ? 1 : 0);
@@ -40,7 +39,6 @@
   function pt(u: number, kk: number): [number, number] {
     const lx = CX - L / 2 + u * L, ly = CY;
     const a = -Math.PI / 2 + u * Math.PI * 2;
-    // la linea sale verso il centro mentre si chiude
     const cx = CX + R * Math.cos(a), cy = CY + R * Math.sin(a);
     return [lx + (cx - lx) * kk, ly + (cy - ly) * kk];
   }
@@ -55,7 +53,6 @@
   const sw = $derived(12 + 3 * k);
   const focus = $derived(items.find((x) => x.key === hover) || null);
 
-  // dati a colpo d'occhio
   const gainTot = $derived(r.positions.reduce((s, p) => s + p.gain, 0));
   const contrib = $derived(r.positions.map((p, i) => ({ n: p.symbol?.replace(/\.[A-Z]+$/, '') || p.name, full: p.name, g: p.gain, c: `var(--c${(i % 5) + 1})` })).sort((a, b) => b.g - a.g));
   const maxAbs = $derived(Math.max(1, ...contrib.map((x) => Math.abs(x.g))));

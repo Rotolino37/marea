@@ -1,4 +1,3 @@
-// Pacchetto del server: interfaccia web (vite, modalità server) + server Node in un solo file.
 import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, rmSync, mkdirSync, writeFileSync, copyFileSync } from 'node:fs';

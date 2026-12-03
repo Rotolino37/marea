@@ -1,6 +1,4 @@
 <script lang="ts">
-  // Console dell'amministratore: utenti, inviti, impostazioni globali, registro degli eventi, stato del server.
-  // L'amministratore non ha un portafoglio e non può leggere quelli degli utenti.
   import { onMount } from 'svelte';
   import { app, APP_REPO } from '../../stores/app.svelte';
   import { access } from '../../stores/access.svelte';
@@ -79,7 +77,7 @@
     } catch { update = null; }
   }
 
-  async function copy(s: string) { try { await navigator.clipboard.writeText(s); app.toast(t('Copiato.'), 'ok'); } catch { /* */ } }
+  async function copy(s: string) { try { await navigator.clipboard.writeText(s); app.toast(t('Copiato.'), 'ok'); } catch {} }
   const when = (s: string | null) => (s ? new Date(s).toLocaleString(i18n.locale) : '—');
   const mb = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} kB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
   const EV: Record<string, string> = {
@@ -94,7 +92,7 @@
   const bad = (ty: string) => /fail|locked|delete|reset/.test(ty);
 
   let theme = $state(document.documentElement.dataset.theme || 'light');
-  function toggleTheme() { theme = theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = theme; try { localStorage.setItem('marea-theme', theme); } catch { /* */ } }
+  function toggleTheme() { theme = theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = theme; try { localStorage.setItem('marea-theme', theme); } catch {} }
 </script>
 
 <div class="admin">

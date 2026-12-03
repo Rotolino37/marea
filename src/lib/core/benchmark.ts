@@ -1,10 +1,8 @@
-// "Se avessi investito in…": gli stessi soldi, negli stessi giorni, in un portafoglio standard.
 import { valueAt, type Series, type SeriesPoint } from './engine';
 import { tk } from '../i18n/index.svelte';
 
 export interface Model { id: string; name: string; note: string; parts: { symbol: string; w: number; label: string }[] }
 
-/** Portafogli modello ispirati a quelli più diffusi su justETF ed extraETF, con ETF quotati in euro. */
 export const MODELS: Model[] = [
   { id: 'world', name: tk('Solo MSCI World'), note: tk('Azioni dei Paesi sviluppati, il classico ETF unico.'), parts: [{ symbol: 'SWDA.MI', w: 1, label: 'iShares Core MSCI World' }] },
   { id: 'allworld', name: tk('FTSE All-World'), note: tk('Sviluppati ed emergenti in un solo ETF.'), parts: [{ symbol: 'VWCE.DE', w: 1, label: 'Vanguard FTSE All-World' }] },
@@ -14,10 +12,6 @@ export const MODELS: Model[] = [
   { id: 'gold', name: tk('80/20 azioni e oro'), note: tk('Azioni mondiali con una quota di oro fisico.'), parts: [{ symbol: 'SWDA.MI', w: 0.8, label: 'iShares Core MSCI World' }, { symbol: 'SGLD.MI', w: 0.2, label: 'Invesco Physical Gold' }] },
 ];
 
-/**
- * Replica i flussi dei tuoi acquisti e vendite (series[i].traded) sul modello, senza ribilanciare.
- * Restituisce il valore del modello giorno per giorno; null se manca lo storico di un ETF.
- */
 export function simulateModel(series: SeriesPoint[], parts: { symbol: string; w: number }[], history: Record<string, Series>): number[] | null {
   if (parts.some((p) => !history[p.symbol]?.length)) return null;
   const units = parts.map(() => 0);
@@ -28,7 +22,6 @@ export function simulateModel(series: SeriesPoint[], parts: { symbol: string; w:
     prev = p.traded;
     const prices = parts.map((x) => valueAt(history[x.symbol], p.d));
     if (prices.some((x) => x == null)) {
-      // ETF non ancora quotato in quella data: il flusso resta in liquidità
       out.push((out[out.length - 1] || 0) + flow);
       continue;
     }
@@ -40,7 +33,6 @@ export function simulateModel(series: SeriesPoint[], parts: { symbol: string; w:
   return out;
 }
 
-/** Quando parte il primo prezzo disponibile di tutti gli ETF del modello. */
 export function modelStart(parts: { symbol: string }[], history: Record<string, Series>): string | null {
   let start = '';
   for (const p of parts) { const h = history[p.symbol]; if (!h?.length) return null; if (h[0][0] > start) start = h[0][0]; }

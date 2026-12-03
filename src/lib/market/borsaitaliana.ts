@@ -1,5 +1,3 @@
-// Borsa Italiana: ultimo prezzo dalla scheda pubblica dello strumento (per ISIN).
-// La pagina non è un'API documentata: se cambia formato, il servizio ripiega su Yahoo.
 import { parseNum } from '../core/parse';
 import type { Quote } from '../core/types';
 import { getText, NetError } from './http';
@@ -11,7 +9,6 @@ export function pageUrl(isin: string, segment: 'etf' | 'azioni' = 'etf'): string
     : `https://www.borsaitaliana.it/borsa/azioni/scheda/${isin}.html?lang=it`;
 }
 
-/** Estrae i valori dal testo della pagina. Esportata per i test. */
 export function parsePage(html: string, symbol: string): Quote {
   const text = html
     .replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<style[\s\S]*?<\/style>/gi, ' ')
@@ -39,7 +36,6 @@ export function parsePage(html: string, symbol: string): Quote {
   };
 }
 
-/** Ora di Roma → epoch ms, tenendo conto dell'ora legale. */
 function romeToUtc(y: number, mo: number, d: number, h: number, mi: number, s: number): number {
   const guess = Date.UTC(y, mo - 1, d, h, mi, s);
   const f = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Rome', hour: '2-digit', hour12: false });

@@ -1,11 +1,10 @@
-// Server HTTP di Marea: pagine statiche, accessi (password + TOTP obbligatorio), portafogli cifrati, richieste verso le fonti di prezzo.
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { existsSync, readFileSync, statSync, createReadStream } from 'node:fs';
 import { extname, join, resolve, sep } from 'node:path';
 import { createHash } from 'node:crypto';
 import { checkTotp, checkVerifier, hmac, makeVerifier, newTotpSecret, otpauth, random, safeEqual, sha256, urlToken } from './crypto';
 import { Store, newId, type Role, type Settings, type User } from './store';
-import { fetchFeeds, getFollow, proxyAllowed, yahooDetail, yahooSummary } from './net';
+import { deeplCall, fetchFeeds, getFollow, modelFile, modelPathOk, proxyAllowed, yahooDetail, yahooGet, yahooSummary } from './net';
 import { VERSION, type Config } from './config';
 
 class HttpError extends Error { constructor(public status: number, msg: string, public code?: string) { super(msg); } }
@@ -25,7 +24,6 @@ const TYPES: Record<string, string> = {
   '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8',
 };
 
-/** Contatori dei tentativi falliti in una finestra di tempo. */
 class Limiter {
   private m = new Map<string, number[]>();
   count(key: string, win: number) { const now = Date.now(); const a = (this.m.get(key) || []).filter((t) => now - t < win); this.m.set(key, a); return a.length; }
@@ -46,7 +44,6 @@ export class App {
   init() {
     const idx = join(this.cfg.staticDir, 'index.html');
     this.index = existsSync(idx) ? readFileSync(idx, 'utf8') : '<!doctype html><title>Marea</title><p>Interfaccia non trovata.</p>';
-    // gli script in linea (tema iniziale) sono ammessi solo per impronta
     const hashes = [...this.index.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => `'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`);
     this.csp = [
       "default-src 'self'", `script-src 'self' 'wasm-unsafe-eval' ${hashes.join(' ')}`.trim(), "style-src 'self' 'unsafe-inline'",
@@ -70,7 +67,6 @@ export class App {
     return now - s.seen > st.sessionIdleMin * 60_000 || now - s.created > st.sessionMaxHours * 3600_000;
   }
 
-  // ---------- gestione della richiesta ----------
   handle = async (req: IncomingMessage, res: ServerResponse, tlsSocket: boolean) => {
     const fwdProto = this.cfg.trustProxy ? String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() : '';
     const secure = tlsSocket || fwdProto === 'https';
@@ -79,7 +75,6 @@ export class App {
     this.headers(res, secure);
     try {
       const local = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host);
-      // senza HTTPS il browser non permette la crittografia: niente accessi in chiaro sulla rete
       if (!secure && !local) {
         if (ctx.url.pathname === '/api/health') return this.json(res, 200, { ok: true });
         throw new HttpError(403, 'Marea va aperta con https://: senza HTTPS il browser non può cifrare i dati. Usa l\'indirizzo https o un proxy con certificato.', 'insecure');
@@ -153,11 +148,10 @@ export class App {
   }
   private async jsonBody(ctx: Ctx, max = 256 * 1024): Promise<Record<string, any>> {
     const b = await this.body(ctx.req, max);
-    try { const v = JSON.parse(b.toString('utf8') || '{}'); if (v && typeof v === 'object' && !Array.isArray(v)) return v; } catch { /* */ }
+    try { const v = JSON.parse(b.toString('utf8') || '{}'); if (v && typeof v === 'object' && !Array.isArray(v)) return v; } catch {}
     throw bad('richiesta non valida');
   }
 
-  // ---------- sessioni ----------
   private cookie(ctx: Ctx): string | null {
     const m = new RegExp(`(?:^|;\\s*)${COOKIE.replace(/[$]/g, '\\$')}=([A-Za-z0-9_-]{20,})`).exec(String(ctx.req.headers.cookie || ''));
     return m ? m[1] : null;
@@ -184,7 +178,6 @@ export class App {
     return ctx.user;
   }
 
-  // ---------- limiti ai tentativi ----------
   private guard(ctx: Ctx, scope: string, max = 10, winMs = 15 * 60_000) {
     if (this.limiter.count(`${scope}:${ctx.ip}`, winMs) >= max) throw new HttpError(429, 'Troppi tentativi: riprova fra qualche minuto.', 'rate');
   }
@@ -234,17 +227,15 @@ export class App {
   }
   private publicUser(u: User) {
     let size = 0;
-    try { size = statSync(join(this.store.vaultDir, `${u.id}.d.enc`)).size; } catch { /* */ }
+    try { size = statSync(join(this.store.vaultDir, `${u.id}.d.enc`)).size; } catch {}
     return { id: u.id, username: u.username, role: u.role, created: u.created, status: u.status, lastLogin: u.lastLogin || null, locked: u.lockedUntil > Date.now(), size, version: u.vaultVersion };
   }
 
-  // ---------- API ----------
   private async api(ctx: Ctx) {
     const { req, res, url } = ctx;
     const m = req.method || 'GET';
     const p = url.pathname;
     if (m !== 'GET' && m !== 'HEAD') {
-      // protezione CSRF: intestazione personalizzata (impossibile da un altro sito senza CORS) e origine coerente
       if (req.headers['x-marea'] !== '1') throw new HttpError(403, 'richiesta non consentita');
       const o = req.headers.origin;
       if (o && o !== ctx.origin && o !== this.cfg.publicUrl) throw new HttpError(403, 'origine non consentita');
@@ -258,7 +249,6 @@ export class App {
     if (p === '/api/status' && m === 'GET')
       return J({ version: VERSION, setup, session: ctx.user ? { username: ctx.user.username, role: ctx.user.role, idleMin: st.settings.sessionIdleMin } : null, allowCustomFeeds: st.settings.allowCustomFeeds });
 
-    // ----- prima configurazione: codice da setup.txt, poi amministratore con TOTP -----
     if (p === '/api/setup/start' && m === 'POST') {
       if (!setup) throw new HttpError(409, 'Configurazione già completata.');
       this.guard(ctx, 'setup', 8);
@@ -287,7 +277,6 @@ export class App {
     }
     if (setup && p !== '/api/setup/start') throw new HttpError(409, 'Configurazione iniziale da completare.', 'setup');
 
-    // ----- accesso -----
     if (p === '/api/prelogin' && m === 'POST') {
       const b = await this.jsonBody(ctx);
       const name = String(b.username || '').trim().toLowerCase();
@@ -304,7 +293,6 @@ export class App {
       return J({ ok: true, username: u.username, role: u.role }, 200, { 'Set-Cookie': this.startSession(ctx, u) });
     }
     if (p === '/api/unlock' && m === 'POST') {
-      // ritorno sulla pagina con la sessione ancora valida: serve solo la password (la chiave resta nel browser)
       const u = this.need(ctx);
       this.guard(ctx, 'unlock', 10);
       const b = await this.jsonBody(ctx);
@@ -320,7 +308,6 @@ export class App {
       return J({ ok: true }, 200, { 'Set-Cookie': [`${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0`] });
     }
 
-    // ----- password dimenticata: codice di recupero + TOTP -----
     if (p === '/api/recover/prelogin' && m === 'POST') {
       const b = await this.jsonBody(ctx);
       const name = String(b.username || '').trim().toLowerCase();
@@ -351,7 +338,6 @@ export class App {
       return J({ ok: true, username: u.username, role: u.role }, 200, { 'Set-Cookie': this.startSession(ctx, u) });
     }
 
-    // ----- inviti (nuovo utente) e nuova registrazione del TOTP -----
     const inv = /^\/api\/invite\/(start|finish|info)$/.exec(p);
     if (inv && m === 'POST') {
       this.guard(ctx, 'invite', 12);
@@ -390,7 +376,6 @@ export class App {
       return J({ ok: true, username: u.username, role: u.role }, 200, { 'Set-Cookie': this.startSession(ctx, u) });
     }
 
-    // ----- account: password, codice di recupero, TOTP -----
     if (p === '/api/account/password' && m === 'POST') {
       const u = this.need(ctx);
       this.guard(ctx, 'account', 10);
@@ -443,7 +428,6 @@ export class App {
       return J({ ok: true }, 200, { 'Set-Cookie': [`${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0`] });
     }
 
-    // ----- portafoglio cifrato -----
     if (p === '/api/vault' && m === 'GET') {
       const u = this.need(ctx, 'user');
       const h = this.store.readVault(u.id, 'h');
@@ -469,7 +453,6 @@ export class App {
       return J({ version: u.vaultVersion });
     }
 
-    // ----- dati di mercato -----
     if (p === '/api/proxy' && m === 'GET') {
       this.need(ctx);
       const target = proxyAllowed(url.searchParams.get('url') || '');
@@ -486,10 +469,34 @@ export class App {
       const b = await this.jsonBody(ctx);
       return J(await yahooSummary(Array.isArray(b.symbols) ? b.symbols.map(String) : []));
     }
+    if (p === '/api/markets/yahoo' && m === 'POST') {
+      this.need(ctx);
+      const b = await this.jsonBody(ctx);
+      try { return J(await yahooGet(String(b.path || ''))); }
+      catch (e) { throw new HttpError(502, (e as Error).message); }
+    }
     if (p === '/api/markets/detail' && m === 'POST') {
       this.need(ctx);
       const b = await this.jsonBody(ctx);
       try { return J(await yahooDetail(String(b.symbol || ''))); }
+      catch (e) { throw new HttpError(502, (e as Error).message); }
+    }
+    if (p === '/api/translate/model' && m === 'GET') {
+      this.need(ctx);
+      const path = url.searchParams.get('path') || '';
+      if (!modelPathOk(path)) throw new HttpError(403, 'file non consentito');
+      let body: Buffer;
+      try { body = await modelFile(path, join(this.store.dir, 'models')); }
+      catch (e) { throw new HttpError(502, (e as Error).message); }
+      res.writeHead(200, { 'Content-Type': path.endsWith('.json') ? 'application/json' : 'application/octet-stream', 'Cache-Control': 'private, max-age=86400', 'Content-Length': body.length });
+      res.end(body);
+      return;
+    }
+    if (p === '/api/translate/deepl' && m === 'POST') {
+      this.need(ctx);
+      this.guard(ctx, 'deepl', 600, 60 * 60_000);
+      const b = await this.jsonBody(ctx, 256 * 1024);
+      try { return J(await deeplCall(String(b.key || '').trim(), String(b.path || ''), b.body)); }
       catch (e) { throw new HttpError(502, (e as Error).message); }
     }
     if (p === '/api/markets/feeds' && m === 'POST') {
@@ -498,7 +505,6 @@ export class App {
       return J(await fetchFeeds(Array.isArray(b.urls) ? b.urls.map(String) : [], st.settings.allowCustomFeeds));
     }
 
-    // ----- amministrazione -----
     if (p.startsWith('/api/admin/')) {
       const admin = this.need(ctx, 'admin');
       if (p === '/api/admin/overview' && m === 'GET') {
@@ -534,7 +540,6 @@ export class App {
         if (u.id === admin.id && ua[2] !== 'logout') throw bad('Non puoi eseguire questa operazione sul tuo account.');
         const b = await this.jsonBody(ctx);
         if (ua[2] === 'reset-totp' || ua[2] === 'delete') {
-          // operazioni distruttive: serve il codice TOTP dell'amministratore
           this.guard(ctx, 'stepup', 6);
           const step = checkTotp(admin.totp.secret, b.code, admin.totp.last);
           if (step == null) { this.failed(ctx, 'stepup'); throw new HttpError(401, 'Codice di verifica non valido.', 'totp'); }
@@ -546,7 +551,6 @@ export class App {
         if (ua[2] === 'unlock') { u.failed = 0; u.lockedUntil = 0; }
         if (ua[2] === 'logout') { this.endSessions(u.id); }
         if (ua[2] === 'reset-totp') {
-          // il vecchio codice smette subito di valere (telefono perso o rubato)
           u.totp = { secret: newTotpSecret(), last: -1 };
           this.endSessions(u.id);
           const tok = urlToken();

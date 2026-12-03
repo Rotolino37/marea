@@ -28,7 +28,6 @@
   import { access } from './lib/stores/access.svelte';
   import { isServer, sessionLost } from './lib/platform';
 
-  // versione server: sessione scaduta mentre l'app è aperta → nuovo accesso senza perdere i dati in memoria
   sessionLost.handler = () => { if (isServer() && app.role === 'user' && !app.gate) access.reauth = true; };
   let conflictOpen = $state(false);
   $effect(() => { if (access.conflict) conflictOpen = true; });
@@ -37,7 +36,6 @@
     await adoptServerVersion();
     conflictOpen = false;
     const db = app.db as unknown as { execute(q: string): Promise<unknown> } | null;
-    // segna il database come modificato e salva subito questa versione
     await db?.execute("UPDATE settings SET value = value WHERE key = 'tour_version'");
     await app.db?.persist?.();
     app.toast(t('Salvata la versione di questo dispositivo.'), 'ok');
@@ -57,13 +55,11 @@
     { id: 'report', label: tk('Report'), icon: 'report' },
   ] as const;
 
-  // telefono: quattro sezioni in basso, le altre nel menu "Altro"
   const MAIN = ['overview', 'movements', 'markets', 'plan'];
   let moreOpen = $state(false);
   const inMore = $derived(!MAIN.includes(app.route.name === 'asset' ? 'overview' : app.route.name));
   $effect(() => { void app.route; moreOpen = false; });
 
-  // borsa principale del portafoglio, per lo stato della seduta
   const session = $derived.by(() => {
     void app.clock;
     const { open } = app.ready ? app.symbols() : { open: [] };
@@ -79,11 +75,10 @@
   function toggleTheme() {
     theme = theme === 'dark' ? 'light' : 'dark';
     document.documentElement.dataset.theme = theme;
-    try { localStorage.setItem('marea-theme', theme); } catch { /* */ }
+    try { localStorage.setItem('marea-theme', theme); } catch {}
   }
   const unlinked = $derived(app.result.positions.filter((p) => p.priceState === 'unmapped').length);
 
-  // archivio cifrato: salva prima di chiudere la finestra
   $effect(() => {
     if (!isTauri() || !app.protected || app.locked) return;
     let un: (() => void) | undefined;
@@ -94,7 +89,6 @@
     return () => un?.();
   });
 
-  // connettore MCP: aggiorna la fotografia locale quando cambiano i dati (solo se attivo)
   let snapTimer = 0;
   $effect(() => {
     if (!app.ready || !isTauri() || app.protected || app.settings.mcp_enabled !== '1') return;
@@ -248,7 +242,6 @@
   .spin { animation: spin 0.9s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
   main { overflow-y: auto; min-width: 0; outline: none; position: relative; }
-  /* le pagine "a schermo intero" (Pianifica) riempiono l'altezza senza scorrere */
   @media (min-width: 1101px) {
     .view.fill { height: 100%; display: flex; flex-direction: column; padding-bottom: 24px; }
     .view.fill > :global(*) { flex: none; }

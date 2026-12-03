@@ -16,6 +16,7 @@
   import TaxBag from '../ui/TaxBag.svelte';
   import { taxBag } from '../core/taxbag';
   import FireProgress from '../ui/FireProgress.svelte';
+  import { bands, move, parseLayout, type Layout, type Slot } from '../core/layout';
   let investOpen = $state(false);
   type OTab = 'summary' | 'returns' | 'compare';
   let otab = $state<OTab>((['summary', 'returns', 'compare'] as const).find((x) => x === app.settings.overview_tab) || 'summary');
@@ -46,7 +47,6 @@
 
   const spark = (sym: string | null) => (sym ? (app.history[sym] || []).slice(-60).map((x) => x[1]) : []);
   const D = (v: number) => app.disp(v);
-  /** Orario dell'ultimo scambio; "vecchio" se a borsa aperta è passata più di mezz'ora. */
   function lastTrade(sym: string | null) {
     const q = sym ? app.quotes[sym] : null;
     if (!q?.time) return null;
@@ -60,6 +60,39 @@
   }
   const hasTax = $derived(taxBag(r, app.splits).events.length > 0);
   const updated = $derived(app.lastUpdate ? timeIt(app.lastUpdate / 1000) : '');
+  const DEFAULTS: Record<'summary' | 'returns', Layout> = {
+    summary: { ratio: 0.51, chartHeight: 'm', widgets: [{ id: 'chart', slot: 'left' }, { id: 'fire', slot: 'left' }, { id: 'comp', slot: 'left' }, { id: 'positions', slot: 'right' }, { id: 'breakdown', slot: 'right' }] },
+    returns: { ratio: 0.5, widgets: [{ id: 'returns', slot: 'left' }, { id: 'taxbag', slot: 'right' }] },
+  };
+  const NAMES: Record<string, string> = {
+    chart: tk('Valore del portafoglio'), fire: tk('Verso la libertà finanziaria'), comp: tk('Composizione'), positions: tk('Posizioni'),
+    breakdown: tk('Dettaglio del risultato'), returns: tk('Rendimenti'), taxbag: tk('Zainetto fiscale'),
+  };
+  const layoutKey = (tab: 'summary' | 'returns') => `layout_${tab}`;
+  const layouts = $derived({ summary: parseLayout(app.settings[layoutKey('summary')], DEFAULTS.summary), returns: parseLayout(app.settings[layoutKey('returns')], DEFAULTS.returns) });
+  let editing = $state(false);
+  const editTab = $derived<'summary' | 'returns'>(otab === 'returns' ? 'returns' : 'summary');
+  const saveLayout = (tab: 'summary' | 'returns', l: Layout) => app.saveSetting(layoutKey(tab), JSON.stringify(l));
+  const setSlot = (id: string, slot: Slot) => { const l = layouts[editTab]; saveLayout(editTab, { ...l, widgets: l.widgets.map((w) => (w.id === id ? { ...w, slot } : w)) }); };
+  const toggle = (id: string) => { const l = layouts[editTab]; saveLayout(editTab, { ...l, widgets: l.widgets.map((w) => (w.id === id ? { ...w, hidden: !w.hidden } : w)) }); };
+  const chartH = $derived(({ s: 250, m: 330, l: 440 } as const)[layouts.summary.chartHeight || 'm']);
+
+  let dragRatio = $state<number | null>(null);
+  function startDrag(e: PointerEvent, tab: 'summary' | 'returns') {
+    e.preventDefault();
+    document.body.style.userSelect = 'none';
+    const band = (e.currentTarget as HTMLElement).parentElement!;
+    const rect = band.getBoundingClientRect();
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    const onMove = (ev: PointerEvent) => { dragRatio = Math.min(0.75, Math.max(0.25, (ev.clientX - rect.left) / rect.width)); };
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp);
+      document.body.style.userSelect = '';
+      if (dragRatio != null) saveLayout(tab, { ...layouts[tab], ratio: Math.round(dragRatio * 100) / 100 });
+      dragRatio = null;
+    };
+    window.addEventListener('pointermove', onMove); window.addEventListener('pointerup', onUp);
+  }
   const STATE: Record<string, [string, string]> = { stale: ['warn', tk('Ultimo prezzo salvato')], manual: ['acc', tk('Prezzo manuale')], unmapped: ['warn', tk('Da collegare')], missing: ['warn', tk('Prezzo assente')] };
 </script>
 
@@ -104,15 +137,17 @@
       <div class="banner warn"><Icon name="alert" /><div><b>{t("Quotazioni non raggiungibili.")}</b> {t("Uso l'ultimo prezzo salvato.")} <span class="faint">{app.marketError}</span></div></div>
     {/if}
 
+    <div class="tabsrow">
     <div class="otabs seg" role="group" aria-label={t("Vista")}>
       <button aria-pressed={otab === 'summary'} onclick={() => setTab('summary')}>{t("Riepilogo")}</button>
       <button aria-pressed={otab === 'returns'} onclick={() => setTab('returns')}>{t("Rendimenti, costi e tasse")}</button>
       <button aria-pressed={otab === 'compare'} onclick={() => setTab('compare')}>{t("Confronto con gli indici")}</button>
     </div>
+    {#if otab !== 'compare'}<button class="btn sm ghost" aria-pressed={editing} onclick={() => (editing = !editing)}><Icon name="layout" size={15} />{t("Personalizza")}</button>{/if}
+    </div>
 
-    {#if otab === 'summary'}
-      <div class="cols">
-        <div class="col">
+    {#snippet widget(id: string)}
+      {#if id === 'chart'}
             <section class="card hero" data-tour="chart">
               <div class="hero-h">
                 <div>
@@ -135,7 +170,7 @@
                   </div>
                 </div>
               </div>
-              <PortfolioChart {points} {mode} {style} currency={cur} height={330} />
+              <PortfolioChart {points} {mode} {style} currency={cur} height={chartH} />
               <div class="legend">
                 <div><span class="sw" style="background:var(--accent)"></span><span class="lbl">{t("Valore attuale")}</span><b class="num">{money(D(r.value), cur)}</b></div>
                 <div><span class="sw dash"></span><span class="lbl">{t("Totale versato")}</span><b class="num">{money(D(r.invested), cur)}</b></div>
@@ -143,10 +178,9 @@
                 <div><span class="sw ring"></span><span class="lbl">{t("Netto stimato")}</span><b class="num {tone(r.net)}">{money(D(r.net), cur, 2, true)}</b><span class="faint small">{t('dopo {x} di imposta al {r}', { x: money(D(r.taxEstimate), cur, 0), r: pct(r.taxRate, 0, false) })}</span></div>
               </div>
             </section>
-          <FireProgress result={r} />
-          <section class="card comp"><Composition result={r} /></section>
-        </div>
-        <div class="col">
+      {:else if id === 'fire'}<FireProgress result={r} />
+      {:else if id === 'comp'}<section class="card comp"><Composition result={r} /></section>
+      {:else if id === 'positions'}
             <section class="card pos" data-tour="positions">
               <div class="card-h"><h2>{t("Posizioni")}</h2><span class="hint">{t("Clicca un titolo per la scheda completa")}</span></div>
               {#if !r.positions.length}
@@ -176,14 +210,62 @@
                 </table></div>
               {/if}
             </section>
-          <section class="card comp"><div class="card-h"><h2>{t("Dettaglio del risultato")}</h2></div><div class="card-b"><Breakdown result={r} /></div></section>
+      {:else if id === 'breakdown'}<section class="card comp"><div class="card-h"><h2>{t("Dettaglio del risultato")}</h2></div><div class="card-b"><Breakdown result={r} /></div></section>
+      {:else if id === 'returns'}<section class="card"><Returns result={r} /></section>
+      {:else if id === 'taxbag'}{#if hasTax}<TaxBag result={r} />{/if}
+      {/if}
+    {/snippet}
+
+    {#if editing}
+      {@const l = layouts[editTab]}
+      <section class="card editor">
+        <div class="card-h"><h2>{t("Disposizione delle schede")}</h2>
+          <div class="eh">
+            {#if editTab === 'summary'}
+              <div class="seg" role="group" aria-label={t("Altezza del grafico")}>{#each [['s', tk('Grafico basso')], ['m', tk('Medio')], ['l', tk('Alto')]] as [k, lb]}<button aria-pressed={(l.chartHeight || 'm') === k} onclick={() => saveLayout('summary', { ...l, chartHeight: k as 's' | 'm' | 'l' })}>{t(lb)}</button>{/each}</div>
+            {/if}
+            <button class="btn sm ghost" onclick={() => app.saveSetting(layoutKey(editTab), '')}>{t("Ripristina")}</button>
+            <button class="btn sm primary" onclick={() => (editing = false)}>{t("Fatto")}</button>
+          </div>
         </div>
-      </div>
-    {:else if otab === 'returns'}
-      <div class="cols" class:one={!hasTax}>
-        <div class="col"><section class="card"><Returns result={r} /></section></div>
-        {#if hasTax}<div class="col"><TaxBag result={r} /></div>{/if}
-      </div>
+        <div class="card-b">
+          <ul class="wl">
+            {#each l.widgets as w, i (w.id)}
+              <li class:off={w.hidden}>
+                <div class="mv">
+                  <button class="icon-btn" aria-label={t("Sposta su")} disabled={i === 0} onclick={() => saveLayout(editTab, move(l, w.id, -1))}><Icon name="up" size={14} /></button>
+                  <button class="icon-btn" aria-label={t("Sposta giù")} disabled={i === l.widgets.length - 1} onclick={() => saveLayout(editTab, move(l, w.id, 1))}><Icon name="down" size={14} /></button>
+                </div>
+                <b>{t(NAMES[w.id])}</b>
+                <div class="seg" role="group" aria-label={t("Posizione")}>
+                  {#each [['left', tk('Sinistra')], ['full', tk('Tutta larghezza')], ['right', tk('Destra')]] as [k, lb]}<button aria-pressed={w.slot === k} disabled={w.hidden} onclick={() => setSlot(w.id, k as Slot)}>{t(lb)}</button>{/each}
+                </div>
+                <button class="btn sm" class:ghost={!w.hidden} onclick={() => toggle(w.id)}><Icon name={w.hidden ? 'eyeoff' : 'eye'} size={14} />{w.hidden ? t("Nascosta") : t("Visibile")}</button>
+              </li>
+            {/each}
+          </ul>
+          <p class="hint">{t("Trascina il divisore fra le colonne per cambiarne la larghezza. Sugli schermi stretti le schede si dispongono in una sola colonna.")}</p>
+        </div>
+      </section>
+    {/if}
+
+    {#if otab === 'summary' || otab === 'returns'}
+      {@const tab = otab}
+      {@const l = layouts[tab]}
+      {@const ratio = dragRatio != null && editing ? dragRatio : l.ratio}
+      {#each bands(tab === 'returns' && !hasTax ? { ...l, widgets: l.widgets.map((w) => (w.id === 'taxbag' ? { ...w, hidden: true } : w)) } : l) as b}
+        {#if b.full}
+          <div class="full">{@render widget(b.full)}</div>
+        {:else if b.left.length && b.right.length}
+          <div class="cols" class:editing style:--l="{ratio}fr" style:--r="{1 - ratio}fr">
+            <div class="col">{#each b.left as id (id)}{@render widget(id)}{/each}</div>
+            {#if editing}<div class="split" role="separator" aria-orientation="vertical" aria-label={t("Larghezza delle colonne")} onpointerdown={(e) => startDrag(e, tab)}><span></span></div>{/if}
+            <div class="col">{#each b.right as id (id)}{@render widget(id)}{/each}</div>
+          </div>
+        {:else}
+          <div class="col">{#each [...b.left, ...b.right] as id (id)}{@render widget(id)}{/each}</div>
+        {/if}
+      {/each}
     {:else}
       <Benchmarks result={r} />
     {/if}
@@ -199,12 +281,32 @@
   .stack { display: grid; gap: 18px; }
   .stack > * { min-width: 0; }
   .otabs { justify-self: start; }
-  /* due colonne indipendenti sugli schermi larghi: le schede non lasciano buchi fra una riga e l'altra */
   .ov { container-type: inline-size; }
   .cols { display: grid; gap: 18px; align-items: start; }
   .col { display: grid; gap: 18px; min-width: 0; }
   .col > * { min-width: 0; }
-  @container (min-width: 1280px) { .cols { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); } .cols.one { grid-template-columns: 1fr; } }
+  .full { min-width: 0; display: grid; }
+  @container (min-width: 1100px) {
+    .cols { grid-template-columns: minmax(0, var(--l)) minmax(0, var(--r)); }
+    .cols.editing { grid-template-columns: minmax(0, var(--l)) 10px minmax(0, var(--r)); column-gap: 4px; }
+  }
+  .split { display: none; }
+  @container (min-width: 1100px) {
+    .split { display: grid; place-items: center; cursor: col-resize; align-self: stretch; touch-action: none; border-radius: 6px; }
+    .split span { width: 4px; height: 56px; border-radius: 99px; background: var(--line-2); }
+    .split:hover span, .split:active span { background: var(--accent); }
+  }
+  .tabsrow { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .tabsrow .btn[aria-pressed='true'] { background: var(--accent-soft); color: var(--accent-2); }
+  .editor { border-color: var(--accent); }
+  .eh { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .wl { list-style: none; margin: 0 0 10px; padding: 0; display: grid; }
+  .wl li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .wl li.off b { color: var(--text-3); }
+  .wl b { font-weight: 580; font-size: 13.5px; }
+  .mv { display: flex; gap: 2px; }
+  .mv .icon-btn { width: 28px; height: 28px; }
+  @media screen and (max-width: 760px) { .wl li { grid-template-columns: auto minmax(0, 1fr); } .wl li .seg, .wl li > .btn { grid-column: 1 / -1; } }
   .pos { container-type: inline-size; }
   .pos .nm { display: block; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pos .sub { white-space: nowrap; }

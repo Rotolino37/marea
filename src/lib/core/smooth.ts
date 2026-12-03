@@ -1,4 +1,3 @@
-// Curve morbide senza sovraelongazioni: interpolazione cubica monotona (Fritsch–Carlson).
 export type Pt = [number, number];
 
 export function monotonePath(pts: Pt[], move = true): string {
@@ -29,7 +28,6 @@ export function monotonePath(pts: Pt[], move = true): string {
   return d;
 }
 
-/** Riduce una serie lunga mantenendo minimi e massimi locali (Largest-Triangle-Three-Buckets semplificato). */
 export function downsample<T>(data: T[], max: number, y: (d: T) => number): T[] {
   if (data.length <= max) return data;
   const out: T[] = [data[0]];

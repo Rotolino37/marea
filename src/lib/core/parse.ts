@@ -1,4 +1,3 @@
-// Parsing di valori grezzi provenienti da Excel/CSV di banche diverse.
 
 export type Cell = string | number | boolean | Date | null | undefined;
 export type Grid = Cell[][];
@@ -6,7 +5,6 @@ export type DecimalStyle = 'comma' | 'dot';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
-/** Minuscole, senza accenti, solo lettere/numeri separati da spazio. */
 export function norm(s: unknown): string {
   return String(s ?? '')
     .toLowerCase()
@@ -20,10 +18,6 @@ export function ymd(d: Date): string {
   return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
 }
 
-/**
- * Numero da stringa in formato italiano/europeo ("1.234,56"), anglosassone ("1,234.56"),
- * svizzero ("1'234.56"), con segno finale ("12,30-"), parentesi o valuta.
- */
 export function parseNum(v: Cell, style: DecimalStyle = 'comma'): number | null {
   if (v == null || v === '') return null;
   if (typeof v === 'number') return Number.isFinite(v) ? v : null;
@@ -54,7 +48,6 @@ export function parseNum(v: Cell, style: DecimalStyle = 'comma'): number | null 
   return neg ? -n : n;
 }
 
-/** Data in formato ISO (YYYY-MM-DD). Accetta Date, seriali Excel, ISO, gg/mm/aaaa, mm/dd/yyyy (se mdy). */
 export function parseDate(v: Cell, mdy = false): string | null {
   if (v == null || v === '') return null;
   if (v instanceof Date) return Number.isNaN(v.getTime()) ? null : ymd(v);
@@ -72,7 +65,6 @@ export function parseDate(v: Cell, mdy = false): string | null {
     const a = +m[1], b = +m[2];
     return mdy ? valid(+y, a, b) : valid(+y, b, a);
   }
-  // "30 Nov 2025", "30. November 2025"
   m = s.match(/^(\d{1,2})\.?\s+([A-Za-zÀ-ÿ]{3,})\.?\s+(\d{2,4})/);
   if (m) {
     const mo = monthIndex(m[2]);
@@ -104,7 +96,6 @@ function valid(y: number, mo: number, d: number): string | null {
   return `${y}-${pad(mo)}-${pad(d)}`;
 }
 
-/** Le date "a/b/aaaa" sono in formato mese/giorno? Lo deduce dai valori > 12. */
 export function detectMDY(values: Cell[]): boolean {
   let a = 0, b = 0;
   for (const v of values) {
@@ -115,7 +106,6 @@ export function detectMDY(values: Cell[]): boolean {
   return b > a;
 }
 
-/** Separatore decimale prevalente fra i valori testuali. */
 export function detectDecimal(values: Cell[]): DecimalStyle {
   let comma = 0, dot = 0;
   for (const v of values) {
@@ -130,7 +120,6 @@ export function detectDecimal(values: Cell[]): DecimalStyle {
   return dot > comma ? 'dot' : 'comma';
 }
 
-/** CSV con rilevamento del separatore (; , tab |) e virgolette RFC 4180. */
 export function parseCSV(text: string): Grid {
   text = text.replace(/^﻿/, '');
   const sample = text.split(/\r?\n/).slice(0, 60).filter((l) => l.trim());
@@ -181,7 +170,6 @@ function splitLine(l: string, d: string): string[] {
   return out;
 }
 
-/** Tabelle HTML salvate con estensione .xls (formato usato da diverse banche italiane). */
 export function parseHTMLTable(html: string): Grid {
   const out: Grid = [];
   const rows = html.split(/<tr[\s>]/i).slice(1);

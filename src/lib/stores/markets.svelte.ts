@@ -1,12 +1,15 @@
-// Dati della sezione Mercati, Watchlist e Notizie: quotazioni a lotti, consenso degli analisti (cache di 24 ore), notizie RSS.
 import { api, isLive, isServer } from '../platform';
 
 type FeedRes = { url: string; body?: string; error?: string };
-/** Consenso e notizie: dal backend Rust nell'app desktop, dal server nella versione web. */
 async function summary(symbols: string[]): Promise<any[]> {
   if (isServer()) return api<any[]>('/api/markets/summary', { body: { symbols } });
   const { invoke } = await import('@tauri-apps/api/core');
   return invoke<any[]>('yahoo_summary', { symbols });
+}
+async function yget(path: string): Promise<any> {
+  if (isServer()) return api('/api/markets/yahoo', { body: { path } });
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke('yahoo_get', { path });
 }
 async function feedBodies(urls: string[]): Promise<FeedRes[]> {
   if (isServer()) return api<FeedRes[]>('/api/markets/feeds', { body: { urls } });
@@ -19,7 +22,8 @@ import { demoDaily } from '../market/demo';
 
 export interface MQuote { symbol: string; price: number; prev: number | null; pct: number | null; currency: string | null; time: number | null; spark: number[]; name?: string }
 export type Rating = 'strong_buy' | 'buy' | 'hold' | 'sell';
-export interface Consensus { symbol: string; name?: string | null; rating?: Rating | null; mean?: number | null; analysts?: number | null; target?: number | null; marketCap?: number | null; fetched: number; error?: string }
+export interface Consensus { symbol: string; name?: string | null; rating?: Rating | null; mean?: number | null; analysts?: number | null; target?: number | null; marketCap?: number | null; fetched: number; targetFetched?: number; error?: string }
+export type StockList = 'trending' | 'most_actives' | 'day_gainers' | 'day_losers' | 'all';
 export interface NewsItem { id: string; title: string; link: string; source: string; sourceId: string; lang: string; date: number; summary: string }
 export interface WatchItem { symbol: string; name: string; kind: 'stock' | 'commodity' | 'fund' }
 
@@ -33,6 +37,14 @@ export function ratingOf(key: string | null | undefined): Rating | null {
   if (key === 'hold') return 'hold';
   if (/sell|underperform/.test(key)) return 'sell';
   return null;
+}
+
+export function ratingFromLabel(label: string | null | undefined): { mean: number; rating: Rating } | null {
+  const m = /^\s*([\d.]+)\s*-\s*(.+)$/.exec(label || '');
+  if (!m) return null;
+  const mean = parseFloat(m[1]), word = m[2].toLowerCase();
+  const rating: Rating = word.includes('strong buy') ? 'strong_buy' : word.includes('buy') || word.includes('outperform') ? 'buy' : word.includes('hold') || word.includes('neutral') ? 'hold' : 'sell';
+  return Number.isFinite(mean) ? { mean, rating } : null;
 }
 
 function parseSparkV7(d: any): MQuote[] {
@@ -59,14 +71,12 @@ function build(symbol: string, m: any, closes: number[], ts: number[]): MQuote {
 class Markets {
   quotes = $state<Record<string, MQuote>>({});
   consensus = $state<Record<string, Consensus>>({});
-  trending = $state<string[]>([]);
   news = $state<NewsItem[]>([]);
   feedErrors = $state<Record<string, string>>({});
   busy = $state(false);
   newsBusy = $state(false);
   consensusBusy = $state(false);
   updated = $state(0);
-  /** scheda dello strumento aperta */
   sheet = $state<{ symbol: string; name?: string; kind?: 'stock' | 'commodity' | 'fund' } | null>(null);
   openSheet(symbol: string, name?: string, kind?: 'stock' | 'commodity' | 'fund') { this.sheet = { symbol, name, kind }; }
   private newsAt = 0;
@@ -80,7 +90,6 @@ class Markets {
     if (!this.quotes[item.symbol]) this.loadQuotes([item.symbol]);
   }
 
-  /** Quotazioni e andamento dell'ultimo mese, a lotti di 20 simboli. */
   async loadQuotes(symbols: string[]) {
     const list = [...new Set(symbols)].filter(Boolean);
     if (!list.length) return;
@@ -105,9 +114,8 @@ class Markets {
         try {
           const d = await getJson<any>(`https://query1.finance.yahoo.com/v7/finance/spark?symbols=${part.map(encodeURIComponent).join(',')}&range=1mo&interval=1d`);
           got.push(...parseSparkV7(d));
-        } catch { /* ripiego sotto */ }
+        } catch {}
       }
-      // simboli mancanti: un grafico per volta
       const missing = list.filter((s) => !got.some((g) => g.symbol === s));
       for (let i = 0; i < missing.length; i += 6) {
         const res = await Promise.all(missing.slice(i, i + 6).map(async (s) => {
@@ -121,25 +129,53 @@ class Markets {
     } finally { this.busy = false; }
   }
 
-  /** Titoli più cercati su Yahoo Finance (USA); se non disponibili, i maggiori movimenti fra quelli seguiti. */
-  async loadTrending() {
+  lists = $state<Partial<Record<StockList, string[]>>>({});
+  private listAt: Partial<Record<StockList, number>> = {};
+
+  get trending() { return this.lists.trending || []; }
+
+  async loadList(kind: StockList, force = false): Promise<string[]> {
+    if (kind === 'all') return STOCKS.map((s) => s.symbol);
+    if (!force && this.lists[kind]?.length && Date.now() - (this.listAt[kind] || 0) < 5 * 60_000) return this.lists[kind]!;
+    let syms: string[] = [];
     if (isLive()) {
       try {
-        const { getJson } = await import('../market/http');
-        const d = await getJson<any>('https://query1.finance.yahoo.com/v1/finance/trending/US?count=30');
-        const syms: string[] = (d?.finance?.result?.[0]?.quotes || []).map((q: { symbol: string }) => q.symbol).filter((s: string) => /^[A-Z.-]{1,6}$/.test(s));
-        if (syms.length) { this.trending = syms.slice(0, 24); return; }
-      } catch { /* ripiego */ }
+        const d = kind === 'trending'
+          ? await yget('/v1/finance/trending/US?count=50')
+          : await yget(`/v1/finance/screener/predefined/saved?scrIds=${kind}&count=100&formatted=false`);
+        const quotes: any[] = d?.finance?.result?.[0]?.quotes || [];
+        syms = quotes.filter((q) => !q.quoteType || q.quoteType === 'EQUITY').map((q) => String(q.symbol)).filter((x) => /^[A-Z][A-Z.-]{0,6}$/.test(x));
+        this.absorb(quotes);
+      } catch { syms = []; }
     }
-    this.trending = STOCKS.map((s) => s.symbol);
+    if (!syms.length) {
+      const all = STOCKS.map((s) => s.symbol);
+      syms = kind === 'trending' ? all.slice(0, 40) : [...all].sort((a, b) => (hash(a + kind) % 997) - (hash(b + kind) % 997)).slice(0, 60);
+    }
+    this.lists = { ...this.lists, [kind]: [...new Set(syms)] };
+    this.listAt[kind] = Date.now();
+    return this.lists[kind]!;
   }
 
-  /** Consenso degli analisti: rinnovato al massimo una volta al giorno per titolo. */
+  private absorb(quotes: any[]) {
+    const c = { ...this.consensus };
+    let n = 0;
+    for (const q of quotes) {
+      if (!q?.symbol) continue;
+      const r = ratingFromLabel(q.averageAnalystRating);
+      const prev = c[q.symbol];
+      c[q.symbol] = { ...prev, symbol: q.symbol, name: q.longName || q.shortName || prev?.name, marketCap: q.marketCap ?? prev?.marketCap ?? null,
+        rating: r?.rating ?? prev?.rating ?? null, mean: r?.mean ?? prev?.mean ?? null, fetched: Date.now(), error: undefined };
+      n++;
+    }
+    if (n) this.consensus = c;
+  }
+
   async loadConsensus(symbols: string[]) {
     let cache: Record<string, Consensus> = {};
-    try { cache = JSON.parse(app.settings.mk_consensus || '{}'); } catch { /* */ }
+    try { cache = JSON.parse(app.settings.mk_consensus || '{}'); } catch {}
     this.consensus = { ...cache, ...this.consensus };
-    const stale = [...new Set(symbols)].filter((s) => !s.includes('=') && !(this.consensus[s] && Date.now() - this.consensus[s].fetched < DAY && !this.consensus[s].error));
+    const stale = [...new Set(symbols)].filter((s) => !s.includes('=') && !(this.consensus[s] && Date.now() - this.consensus[s].fetched < (this.consensus[s].error ? 15 * 60_000 : DAY)));
     if (!stale.length || this.consensusBusy) return;
     if (!isLive()) {
       const c = { ...this.consensus };
@@ -152,23 +188,30 @@ class Markets {
     }
     this.consensusBusy = true;
     try {
-      for (let i = 0; i < stale.length; i += 10) {
-        const res = await summary(stale.slice(i, i + 10));
+      for (let i = 0; i < stale.length; i += 50) {
+        const d = await yget(`/v7/finance/quote?symbols=${encodeURIComponent(stale.slice(i, i + 50).join(','))}`);
+        this.absorb(d?.quoteResponse?.result || []);
+      }
+      const now = Date.now();
+      const needTarget = [...new Set(symbols)].filter((s) => this.consensus[s]?.rating && !(this.consensus[s].targetFetched && now - this.consensus[s].targetFetched! < DAY)).slice(0, 30);
+      for (let i = 0; i < needTarget.length; i += 10) {
+        const res = await summary(needTarget.slice(i, i + 10));
         const c = { ...this.consensus };
         for (const r of res) {
-          c[r.symbol] = r.error ? { symbol: r.symbol, fetched: Date.now(), error: r.error }
-            : { symbol: r.symbol, name: r.name, rating: ratingOf(r.key), mean: r.mean ?? null, analysts: r.analysts ?? null, target: r.target ?? null, marketCap: r.marketCap ?? null, fetched: Date.now() };
+          if (r.error) continue;
+          c[r.symbol] = { ...c[r.symbol], symbol: r.symbol, name: c[r.symbol]?.name || r.name, rating: ratingOf(r.key) ?? c[r.symbol]?.rating ?? null, mean: r.mean ?? c[r.symbol]?.mean ?? null,
+            analysts: r.analysts ?? null, target: r.target ?? null, marketCap: r.marketCap ?? c[r.symbol]?.marketCap ?? null, fetched: now, targetFetched: now };
         }
         this.consensus = c;
-        if (res.every((r) => r.error)) break; // fonte non disponibile: inutile insistere
+        if (res.every((r) => r.error)) break;
       }
+      for (const s of stale) if (!this.consensus[s]) this.consensus[s] = { symbol: s, fetched: now, error: 'non disponibile' };
       const keep = Object.fromEntries(Object.entries(this.consensus).filter(([, v]) => !v.error));
       await app.saveSetting('mk_consensus', JSON.stringify(keep));
     } catch (e) { console.warn('consenso non disponibile', e); }
     finally { this.consensusBusy = false; }
   }
 
-  /** Notizie dalle testate finanziarie (tutte le lingue), al massimo ogni 10 minuti. */
   async loadNews(force = false) {
     if (!force && Date.now() - this.newsAt < 10 * 60_000 && this.news.length) return;
     this.newsBusy = true;
@@ -194,7 +237,6 @@ class Markets {
     } finally { this.newsBusy = false; }
   }
 
-  /** Quante notizie recenti citano un titolo (per il filtro "Nelle notizie"). */
   mentions(symbol: string): number {
     const st = stockBySymbol.get(symbol);
     const words = [st?.name.split(/[\s&.,]+/)[0], ...(ALIASES[symbol] || [])].filter((w): w is string => !!w && w.length >= 3);

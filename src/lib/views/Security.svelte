@@ -20,7 +20,6 @@
   }
   const refresh = async () => { app.vault = (await v()).header(); };
 
-  // creazione
   let user = $state('');
   let pass = $state('');
   let pass2 = $state('');
@@ -35,7 +34,6 @@
     if (!strong) throw new Error(tk('La password deve avere almeno 10 caratteri.'));
     if (pass !== pass2) throw new Error(tk('Le due password non coincidono.'));
     await app.db?.persist?.();
-    // porta nel file principale le scritture ancora nel registro WAL, poi chiude
     await app.db?.execute('PRAGMA wal_checkpoint(TRUNCATE)').catch(() => {});
     await app.db?.close?.();
     recovery = await (await v()).createVault(user, pass, wipe);
@@ -43,7 +41,6 @@
     panel = 'recovery';
   });
 
-  // password
   let oldPass = $state('');
   const changePass = () => act(async () => {
     if (!strong) throw new Error(tk('La password deve avere almeno 10 caratteri.'));
@@ -54,7 +51,6 @@
   });
   const regenRecovery = () => act(async () => { recovery = await (await v()).newRecovery(); saved = false; panel = 'recovery'; await refresh(); });
 
-  // TOTP
   let secret = $state<Uint8Array | null>(null);
   let qr = $state('');
   let code = $state('');
@@ -70,11 +66,9 @@
   const confirmTotp = () => act(async () => { await (await v()).enableTotp(secret!, code); secret = null; panel = null; await refresh(); app.toast(t('Verifica in due passaggi attiva.'), 'ok'); });
   const offTotp = () => act(async () => { await (await v()).disableTotp(); await refresh(); });
 
-  // Windows Hello
   const onHello = () => act(async () => { await (await v()).enableHello(t('Conferma per usare Windows Hello con Marea')); await refresh(); app.toast(t('Windows Hello attivo.'), 'ok'); });
   const offHello = () => act(async () => { await (await v()).disableHello(); await refresh(); });
 
-  // OIDC
   let issuer = $state('');
   let clientId = $state('marea');
   let clientSecret = $state('');
@@ -87,7 +81,6 @@
   });
   const offOidc = () => act(async () => { await (await v()).disableOidc(); await refresh(); });
 
-  // rimozione della protezione
   const removeVault = () => act(async () => {
     const m = await v();
     await m.unlockPassword(h!, h!.user, pass, '').catch((e) => { if (e.code === 'totp') return null; throw e; });
@@ -95,7 +88,7 @@
     location.reload();
   });
 
-  async function copy(s: string) { try { await navigator.clipboard.writeText(s); app.toast(t('Copiato.'), 'ok'); } catch { /* */ } }
+  async function copy(s: string) { try { await navigator.clipboard.writeText(s); app.toast(t('Copiato.'), 'ok'); } catch {} }
 </script>
 
 <section>

@@ -1,4 +1,3 @@
-// Ricerca e verifica automatica dei titoli non ancora collegati.
 import type { Series } from '../core/engine';
 import { exchangeByCode, exchangeOfSymbol } from '../core/markets';
 import { checkTrades, knownAlias, pickBest, searchName, type Scored } from '../core/recognize';
@@ -28,10 +27,6 @@ function dailyCloses(symbol: string): Promise<Series> {
   return p;
 }
 
-/**
- * Per un titolo dell'estratto conto cerca i candidati (dizionario, ISIN, nome) e li verifica sui prezzi pagati.
- * preferSuffixes: borse già usate negli altri titoli (es. ".MI"), per scegliere fra listini equivalenti.
- */
 export async function recognize(alias: string, trades: Tx[], preferSuffixes: string[]): Promise<Suggestion | null> {
   const points = trades.filter((t) => t.quantity && t.quantity > 0 && (t.kind === 'buy' || t.kind === 'sell'))
     .map((t) => ({ date: t.date, unit: Math.abs(t.amount) / t.quantity! }));
@@ -50,7 +45,7 @@ export async function recognize(alias: string, trades: Tx[], preferSuffixes: str
         if (!['ETF', 'EQUITY', 'MUTUALFUND'].includes(h.type)) continue;
         if (!cands.has(h.symbol)) cands.set(h.symbol, { name: h.name, type: h.type, source: 'search' });
       }
-    } catch { /* ricerca non disponibile: restano gli altri candidati */ }
+    } catch {}
     if (cands.size >= 10) break;
   }
 
@@ -62,7 +57,7 @@ export async function recognize(alias: string, trades: Tx[], preferSuffixes: str
       const suffix = symbol.includes('.') ? symbol.slice(symbol.lastIndexOf('.')) : '';
       const preferred = (prefEx && ex?.id === prefEx.id) || (!prefEx && preferSuffixes.includes(suffix));
       scored.push({ symbol, name: meta.name, check: checkTrades(points, s), preferred: !!preferred, meta });
-    } catch { /* storico non disponibile */ }
+    } catch {}
   }));
   const { best, confident } = pickBest(scored);
   if (!best) return null;

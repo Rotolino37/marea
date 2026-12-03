@@ -1,5 +1,3 @@
-// Archivio del server: tutto ciò che finisce su disco è cifrato con la chiave principale (AES-256-GCM).
-// I portafogli sono in più cifrati nel browser con la chiave dell'utente: il server non può leggerli.
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync, openSync, fsyncSync, closeSync, copyFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { open, random, seal, sha256, type Verifier } from './crypto';
@@ -9,7 +7,6 @@ export interface User {
   id: string; username: string; role: Role; created: string; status: 'active' | 'disabled';
   kdf: { salt: string; iter: number };
   verifier: Verifier;
-  /** solo utenti: verificatore del codice di recupero */
   rec?: { kdf: { salt: string; iter: number }; verifier: Verifier };
   totp: { secret: string; last: number };
   lastLogin?: string; failed: number; lockedUntil: number;
@@ -42,7 +39,7 @@ export class Store {
 
   init() {
     for (const d of [this.dir, this.vaultDir, this.backupDir]) { if (!existsSync(d)) mkdirSync(d, { recursive: true, mode: 0o700 }); }
-    try { chmodSync(this.dir, 0o700); } catch { /* volume di proprietà di altri: si prosegue */ }
+    try { chmodSync(this.dir, 0o700); } catch {}
     this.key = this.loadKey();
     const f = join(this.dir, 'state.enc');
     if (existsSync(f)) this.state = JSON.parse(open(this.key, readFileSync(f), 'state').toString('utf8'));
@@ -50,7 +47,6 @@ export class Store {
     this.state.settings = { ...DEFAULT_SETTINGS, ...this.state.settings };
   }
 
-  /** Chiave principale: da file indicato (segreto Docker) o generata al primo avvio in master.key (0600). */
   private loadKey(): Buffer {
     const p = this.masterKeyFile || join(this.dir, 'master.key');
     if (existsSync(p)) {
@@ -71,7 +67,6 @@ export class Store {
 
   save() { atomicWrite(join(this.dir, 'state.enc'), seal(this.key, Buffer.from(JSON.stringify(this.state)), 'state')); }
 
-  // ---------- portafogli (già cifrati dal browser, qui cifrati una seconda volta) ----------
   private vp(id: string, part: 'h' | 'd') { if (!/^[a-f0-9]{24}$/.test(id)) throw new Error('id non valido'); return join(this.vaultDir, `${id}.${part}.enc`); }
   readVault(id: string, part: 'h' | 'd'): Buffer | null {
     const p = this.vp(id, part);
@@ -89,7 +84,6 @@ export class Store {
     if (this.state.audit.length > 500) this.state.audit.splice(0, this.state.audit.length - 500);
   }
 
-  // ---------- copie giornaliere (restano cifrate) ----------
   backup(): string {
     const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
     const dest = join(this.backupDir, stamp);
@@ -113,9 +107,7 @@ export class Store {
     } catch { return []; }
   }
 
-  // ---------- configurazione iniziale ----------
   setupFile() { return join(this.dir, 'setup.txt'); }
-  /** Se non esiste un amministratore, crea (o rigenera) il codice di prima configurazione in setup.txt. */
   ensureSetupToken(make: () => string, url: string): string | null {
     if (this.adminExists) { rmSync(this.setupFile(), { force: true }); if (this.state.setupHash) { delete this.state.setupHash; this.save(); } return null; }
     const f = this.setupFile();

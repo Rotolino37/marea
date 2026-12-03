@@ -1,6 +1,3 @@
-// Zainetto fiscale (stima): minusvalenze compensabili per il regime italiano.
-// Plusvalenze su ETF e fondi: redditi di capitale, tassate subito e NON compensabili.
-// Minusvalenze su qualsiasi titolo e plusvalenze su azioni: redditi diversi, compensabili entro il 31/12 del quarto anno successivo.
 import type { PortfolioResult } from './engine';
 
 export interface Credit { year: number; amount: number; left: number; expires: number }
@@ -32,7 +29,7 @@ export function taxBag(r: PortfolioResult, splits: Record<string, Record<string,
   for (const e of events) {
     const y = +e.date.slice(0, 4);
     if (e.pl < 0) { credits.push({ year: y, amount: -e.pl, left: -e.pl, expires: y + 4 }); continue; }
-    if (e.kind === 'etf') continue; // reddito di capitale: niente compensazione
+    if (e.kind === 'etf') continue;
     let gain = e.pl;
     for (const c of credits) {
       if (gain <= 0) break;

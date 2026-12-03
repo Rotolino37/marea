@@ -1,4 +1,3 @@
-// Lettura di un file (xlsx, csv, html "travestito" da xls) in una griglia di celle.
 import readXlsxFile from 'read-excel-file/universal';
 import { t } from '../i18n/index.svelte';
 import { parseCSV, parseHTMLTable, type Grid } from './parse';
@@ -9,8 +8,8 @@ export class UnsupportedFileError extends Error {}
 
 export async function readGrid(buf: ArrayBuffer, filename: string): Promise<ReadResult> {
   const head = new Uint8Array(buf.slice(0, 8));
-  const isZip = head[0] === 0x50 && head[1] === 0x4b; // xlsx/ods sono zip
-  const isOle = head[0] === 0xd0 && head[1] === 0xcf; // vecchio .xls binario
+  const isZip = head[0] === 0x50 && head[1] === 0x4b;
+  const isOle = head[0] === 0xd0 && head[1] === 0xcf;
   if (isZip) {
     const sheets = (await readXlsxFile(buf)) as unknown as { sheet: string; data: Grid }[];
     let best = sheets[0];

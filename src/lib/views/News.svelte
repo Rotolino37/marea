@@ -6,6 +6,8 @@
   import Icon from '../ui/Icon.svelte';
   import { openExternal } from '../ui/external';
   import { untrack } from 'svelte';
+  import { translator } from '../translate/index.svelte';
+  import { i18n } from '../i18n/index.svelte';
 
   let source = $state<string>('all');
   let lang = $state<string>('all');
@@ -24,7 +26,32 @@
   };
   const failed = $derived(Object.keys(markets.feedErrors).map((id) => FEEDS.find((f) => f.id === id)?.name || id));
   const LANG: Record<string, string> = { en: 'English', it: 'Italiano', de: 'Deutsch', fr: 'Français', es: 'Español' };
-  void app;
+
+  const translating = $derived(app.settings.news_translate === '1');
+  let tick = $state(0);
+  let trErr = $state('');
+  const shown = $derived(list.slice(0, 150));
+  $effect(() => {
+    if (!translating) return;
+    const to = i18n.lang;
+    const groups = new Map<string, string[]>();
+    for (const n of shown.slice(0, 80)) {
+      if (!n.lang || n.lang === to) continue;
+      const g = groups.get(n.lang) || [];
+      g.push(n.title);
+      if (n.summary && n.summary !== n.title) g.push(n.summary);
+      groups.set(n.lang, g);
+    }
+    untrack(async () => {
+      trErr = '';
+      for (const [from, texts] of groups) {
+        try { await translator.translate(texts, from, to); tick++; }
+        catch (e) { trErr = t((e as Error).message || String(e)); break; }
+      }
+    });
+  });
+  const tr = (text: string, from: string) => { void tick; return translating && from && from !== i18n.lang ? translator.cached(text, from) : undefined; };
+  const mb = (n: number) => (n / 1048576).toFixed(0);
 </script>
 
 <header class="page">
@@ -35,7 +62,15 @@
 <div class="filters">
   <div class="srch"><Icon name="search" size={16} /><input type="search" placeholder={t('Cerca nelle notizie')} bind:value={q} /></div>
   <select bind:value={lang} aria-label={t('Lingua')}><option value="all">{t('Tutte le lingue')}</option>{#each langs as l}<option value={l}>{LANG[l] || l}</option>{/each}</select>
+  <button class="trbtn" aria-pressed={translating} onclick={() => app.saveSetting('news_translate', translating ? '0' : '1')} title={t('Traduci titoli e anteprime nella lingua di Marea')}><Icon name="languages" size={16} />{t('Traduci')}</button>
 </div>
+{#if translating && (translator.downloading || translator.busy || trErr)}
+  <p class="trst" class:bad={!!trErr}>
+    {#if trErr}{trErr}
+    {:else if translator.downloading}{t('Scarico il modello di traduzione: {a} di {b} MB. Serve solo la prima volta.', { a: mb(translator.downloading.done), b: mb(translator.downloading.total) })}
+    {:else}{t('Traduzione in corso…')}{/if}
+  </p>
+{/if}
 <div class="chips">
   <button class="chip" class:on={source === 'all'} onclick={() => (source = 'all')}>{t('Tutte le fonti')}</button>
   {#each sources as [id, name] (id)}<button class="chip" class:on={source === id} onclick={() => (source = id)}>{name}</button>{/each}
@@ -48,11 +83,12 @@
   <section class="card empty"><p class="muted">{t('Nessuna notizia.')}</p></section>
 {:else}
   <div class="news">
-    {#each list.slice(0, 150) as n (n.id)}
+    {#each shown as n (n.id)}
+      {@const tt = tr(n.title, n.lang)}
       <button class="card item" onclick={() => openExternal(n.link)}>
-        <div class="meta"><b>{n.source}</b>{#if n.lang}<span class="lg">{n.lang.toUpperCase()}</span>{/if}<span class="faint">{ago(n.date)}</span></div>
-        <h3>{n.title}</h3>
-        {#if n.summary && n.summary !== n.title}<p>{n.summary}</p>{/if}
+        <div class="meta"><b>{n.source}</b>{#if n.lang}<span class="lg" title={tt ? t('Tradotto da {l}', { l: LANG[n.lang] || n.lang }) : ''}>{n.lang.toUpperCase()}{#if tt} → {i18n.lang.toUpperCase()}{/if}</span>{/if}<span class="faint">{ago(n.date)}</span></div>
+        <h3 title={tt ? n.title : undefined}>{tt || n.title}</h3>
+        {#if n.summary && n.summary !== n.title}<p>{tr(n.summary, n.lang) || n.summary}</p>{/if}
       </button>
     {/each}
   </div>
@@ -72,8 +108,13 @@
   .chip { border: 1px solid var(--line-2); background: var(--surface); color: var(--text-2); border-radius: var(--r-sm); min-height: 30px; padding: 0 11px; font-size: 12.5px; font-weight: 550; cursor: pointer; }
   .chip.on { background: var(--text); color: var(--bg); border-color: var(--text); }
   .small { font-size: 12.5px; margin-bottom: 10px; }
+  .trbtn { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line-2); background: var(--surface); color: var(--text-2); border-radius: var(--r); padding: 0 14px; min-height: 40px; font-size: 13px; font-weight: 580; cursor: pointer; }
+  .trbtn:hover { color: var(--text); }
+  .trbtn[aria-pressed='true'] { background: var(--accent-soft); color: var(--accent-2); border-color: transparent; }
+  .trst { font-size: 12.5px; color: var(--text-2); margin: -4px 0 12px; }
+  .trst.bad { color: var(--loss); }
   .news { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(380px, 100%), 1fr)); gap: 12px; }
-  @media screen and (max-width: 760px) { .filters { flex-wrap: wrap; } .filters select { flex: 1 1 100%; } .srch { flex: 1 1 100%; } }
+  @media screen and (max-width: 760px) { .filters { flex-wrap: wrap; } .filters select { flex: 1 1 0; } .srch { flex: 1 1 100%; } }
   .item { text-align: left; padding: 14px 16px; display: grid; gap: 6px; align-content: start; color: inherit; font: inherit; cursor: pointer; }
   .item:hover { border-color: var(--line-2); background: var(--surface-2); }
   .meta { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--text-2); }

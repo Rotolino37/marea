@@ -1,4 +1,3 @@
-// Stato globale dell'app (Svelte 5, rune).
 import { computePortfolio, fxSymbol, type MarketData, type PortfolioResult, type Series, valueAt } from '../core/engine';
 import type { Account, AliasLink, ImportRecord, Instrument, Quote, Tx } from '../core/types';
 import { isTauri, openDb, useDb, type Db } from '../data/db';
@@ -15,7 +14,6 @@ export type Route =
   | { name: 'overview' } | { name: 'asset'; key: string } | { name: 'movements' } | { name: 'instruments' }
   | { name: 'import' } | { name: 'report' } | { name: 'plan' } | { name: 'markets' } | { name: 'watchlist' } | { name: 'news' };
 
-/** Repository pubblico: codice, installer e note. L'app controlla gli aggiornamenti da qui. */
 export const APP_REPO = 'Rotolino37/marea';
 export const RELEASES_REPO = APP_REPO;
 
@@ -36,7 +34,6 @@ class AppState {
   ready = $state(false);
   locked = $state(false);
   vault = $state<VaultHeader | null>(null);
-  /** versione server: schermate di accesso, ruolo e utente della sessione */
   gate = $state(false);
   role = $state<'admin' | 'user' | null>(null);
   serverUser = $state('');
@@ -65,12 +62,11 @@ class AppState {
   settingsOpen = $state(false);
   update = $state<UpdateInfo | null>(null);
   updateOpen = $state(false);
-  version = $state('2026.12.1-beta.8');
+  version = $state('2026.12.1-beta.9');
   clock = $state(Date.now());
 
   get displayCurrency(): 'EUR' | 'USD' { return this.settings.display_currency === 'USD' ? 'USD' : 'EUR'; }
   get taxRate(): number { const v = parseFloat(this.settings.tax_rate); return Number.isFinite(v) ? v : 26; }
-  /** Aggiornamenti beta: scelta dell'utente; se non l'ha mai fatta, attivi solo se usa già una beta. */
   get betaUpdates(): boolean { const v = this.settings.beta_updates; return v === '1' || (v !== '0' && isPrerelease(this.version)); }
   get preferExchange(): boolean { return this.settings.prefer_exchange !== '0'; }
   get demo(): boolean { return demoMode(); }
@@ -83,7 +79,6 @@ class AppState {
   result = $derived.by<PortfolioResult>(() =>
     computePortfolio(this.tx, this.aliases, this.instruments, this.market, { accountId: this.account, taxRate: this.taxRate }));
 
-  /** Converte un importo in EUR nella valuta di visualizzazione (al cambio della data, se indicata). */
   disp = (eur: number, d?: string): number => {
     if (this.displayCurrency === 'EUR') return eur;
     const sym = fxSymbol('USD');
@@ -123,7 +118,6 @@ class AppState {
     }
   }
 
-  /** Chiave dati ottenuta dalla schermata di sblocco: apre l'archivio cifrato e avvia l'app. */
   async unlock(dek: Uint8Array) {
     const v = await import('../data/vault');
     const db = await v.openVaultDb(dek, this.vault!);
@@ -132,7 +126,6 @@ class AppState {
     try { await this.start(); } catch (e) { this.fatal = (e as Error).message || String(e); }
   }
 
-  /** Versione server: accesso riuscito. L'amministratore va alla console, l'utente apre il suo portafoglio. */
   async enterServer(o: Opened) {
     this.serverUser = o.username;
     this.role = o.role;
@@ -150,16 +143,14 @@ class AppState {
     try { await this.start(); } catch (e) { this.fatal = (e as Error).message || String(e); }
   }
 
-  /** Salva e richiude l'archivio: torna la schermata di sblocco. */
   async lock() {
     if (!this.protected) return;
     await this.db?.persist?.();
     location.reload();
   }
 
-  /** Versione server: salva, chiude la sessione e torna all'accesso. */
   async logout() {
-    try { await this.db?.persist?.(); } catch { /* */ }
+    try { await this.db?.persist?.(); } catch {}
     const { access } = await import('./access.svelte');
     await access.logout();
     location.hash = '#/';
@@ -175,10 +166,9 @@ class AppState {
       }
       await this.reload();
       if (isTauri()) {
-        try { const { getVersion } = await import('@tauri-apps/api/app'); this.version = await getVersion(); } catch { /* */ }
+        try { const { getVersion } = await import('@tauri-apps/api/app'); this.version = await getVersion(); } catch {}
       }
       this.ready = true;
-      // il tutorial compare una sola volta in assoluto, anche dopo gli aggiornamenti
       if (!this.settings.tour_version) this.tourOpen = true;
       await this.refreshMarket(false, true);
       setInterval(() => { if (!document.hidden) this.refreshMarket(false); }, 20_000);
@@ -190,7 +180,6 @@ class AppState {
     }
   }
 
-  /** Blocco automatico dopo un periodo di inattività (solo con l'archivio cifrato). */
   private watchIdle() {
     let last = Date.now();
     const bump = () => { last = Date.now(); };
@@ -202,7 +191,6 @@ class AppState {
     }, 15_000);
   }
 
-  /** Copia automatica nella cartella scelta, se è il momento. */
   async autoBackup(force = false): Promise<string | null> {
     const dest = this.settings.backup_dir;
     if (!isTauri() || !dest) return null;
@@ -235,7 +223,6 @@ class AppState {
     this.settings = { ...this.settings, [key]: value };
   }
 
-  /** Strumenti con operazioni: tutti (per lo storico) e quelli ancora in portafoglio (per le quotazioni). */
   symbols() {
     const aliasInst = new Map(this.aliases.map((a) => [a.alias, a.instrument_id]));
     const qty = new Map<number, number>();
@@ -285,15 +272,13 @@ class AppState {
     }
   }
 
-  /** Avvisi di Windows: soglie di prezzo, forte variazione del giorno, promemoria del versamento. Ognuno al massimo una volta al giorno. */
   async checkAlerts() {
     if (!isTauri() || this.settings.alerts_on !== '1') return;
     type A = { symbol: string; op: 'above' | 'below'; price: number };
     let list: A[] = [], fired: Record<string, string> = {};
-    try { list = JSON.parse(this.settings.alerts || '[]'); fired = JSON.parse(this.settings.alerts_fired || '{}'); } catch { /* */ }
+    try { list = JSON.parse(this.settings.alerts || '[]'); fired = JSON.parse(this.settings.alerts_fired || '{}'); } catch {}
     const day = new Date().toISOString().slice(0, 10);
     const out: [string, string, string][] = [];
-    // titoli non in portafoglio (watchlist, Mercati): quotazioni dal modulo Mercati
     const { markets } = await import('./markets.svelte');
     const missing = [...new Set(list.map((a) => a.symbol))].filter((s) => !this.quotes[s]?.price && !markets.quotes[s]);
     if (missing.length) await markets.loadQuotes(missing).catch(() => {});
@@ -321,13 +306,11 @@ class AppState {
     await this.saveSetting('alerts_fired', JSON.stringify(fired));
   }
 
-  /** Titoli con operazioni ma senza collegamento a una borsa. */
   unlinkedAliases(): string[] {
     const linked = new Set(this.aliases.filter((a) => a.instrument_id).map((a) => a.alias));
     return [...new Set(this.tx.filter((t) => t.alias && (t.kind === 'buy' || t.kind === 'sell') && !linked.has(t.alias)).map((t) => t.alias!))];
   }
 
-  /** Cerca e verifica sui prezzi il titolo di ogni nome non collegato. */
   async recognizeAll(): Promise<Suggestion[]> {
     if (this.recognizing) return this.suggestions;
     this.recognizing = true;
@@ -355,7 +338,6 @@ class AppState {
     await this.refreshMarket(true);
   }
 
-  /** Storico di simboli usati solo per i confronti (non in portafoglio). */
   async loadExtraHistory(symbols: string[]) {
     const missing = symbols.filter((s) => !this.history[s]?.length);
     if (!missing.length || !this.db) return;
@@ -364,7 +346,6 @@ class AppState {
     this.history = hist;
   }
 
-  /** Controlla su GitHub se esiste una versione più recente. manual=true: avvisa anche se sei aggiornato. */
   async checkUpdate(manual = false): Promise<'newer' | 'latest' | 'error'> {
     if (isServer()) { if (manual) this.toast(t('Sul server gli aggiornamenti li installa l’amministratore (Docker o Proxmox).')); return 'error'; }
     if (!isTauri()) { if (manual) this.toast(t('Il controllo degli aggiornamenti funziona nell’app desktop.')); return 'error'; }
@@ -372,7 +353,6 @@ class AppState {
       const { getJson } = await import('../market/http');
       type Rel = { tag_name: string; html_url: string; body?: string; draft: boolean; prerelease: boolean; assets?: { name: string; browser_download_url: string }[] };
       const base = `https://api.github.com/repos/${RELEASES_REPO}`;
-      // l'elenco delle release di GitHub a volte non contiene le più recenti: cerco anche fra i tag
       const [list, tags] = await Promise.all([
         getJson<Rel[]>(`${base}/releases?per_page=20`).catch(() => null),
         getJson<{ name: string }[]>(`${base}/tags?per_page=30`).catch(() => null),
@@ -392,7 +372,7 @@ class AppState {
         const r = (list || []).find((x) => x.tag_name === tag) ?? (await getJson<Rel>(`${base}/releases/tags/${tag}`).catch(() => null));
         if (!r || r.draft || (stableOnly && r.prerelease)) continue;
         const asset = pickAsset(r);
-        if (win && !asset) continue; // release appena creata: l'installer non è ancora caricato
+        if (win && !asset) continue;
         const v = tag.slice(1);
         this.update = { version: v, url: r.html_url, notes: (r.body || '').slice(0, 4000), asset };
         if (manual || this.settings.update_dismissed !== v) this.updateOpen = true;

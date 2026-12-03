@@ -1,4 +1,3 @@
-// Scheda strumento: lettura dei moduli di Yahoo, anche incompleti.
 import { describe, expect, it } from 'vitest';
 import { parseDetail } from '../src/lib/market/detail';
 

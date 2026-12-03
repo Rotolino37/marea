@@ -10,9 +10,10 @@
   <span class="r {c.rating}" title={c.analysts ? t('Media di {n} analisti (1 = Strong Buy, 5 = Sell)', { n: c.analysts }) : ''}>
     <b>{t(LABEL[c.rating])}</b>{#if c.mean}<i class="num">{num(c.mean, 1)}</i>{/if}
   </span>
-{:else}<span class="faint">–</span>{/if}
+{:else if c && !c.error && c.fetched}<span class="faint nc" title={t('Nessun analista copre questo titolo')}>{t('Non coperto')}</span>{:else}<span class="faint">–</span>{/if}
 
 <style>
+  .nc { font-size: 12px; }
   .r { display: inline-flex; align-items: center; gap: 6px; border-radius: 99px; padding: 2px 9px 2px 9px; font-size: 12px; white-space: nowrap; border: 1px solid transparent; }
   .r b { font-weight: 650; }
   .r i { font-style: normal; opacity: 0.8; }

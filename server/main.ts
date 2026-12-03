@@ -1,7 +1,3 @@
-// Avvio del server e comandi di manutenzione.
-//   node server.mjs                avvia Marea
-//   node server.mjs health         controllo di salute (Docker HEALTHCHECK)
-//   node server.mjs reset-admin    elimina l'amministratore e rigenera setup.txt (gli utenti restano)
 import { createServer as createHttp } from 'node:http';
 import { createServer as createHttps, request as httpsRequest } from 'node:https';
 import { request as httpRequest } from 'node:http';
@@ -51,8 +47,7 @@ async function serve() {
     const opts = () => ({ cert: readFileSync(tls.cert), key: readFileSync(tls.key), minVersion: 'TLSv1.2' as const });
     const hs = createHttps(opts(), (req, res) => app.handle(req, res, true));
     server = hs;
-    // certificato rinnovato (per esempio da certbot): ricaricato senza riavvio
-    try { watch(tls.cert, () => { try { hs.setSecureContext(opts()); log('certificato ricaricato'); } catch { /* file in scrittura */ } }); } catch { /* */ }
+    try { watch(tls.cert, () => { try { hs.setSecureContext(opts()); log('certificato ricaricato'); } catch {} }); } catch {}
     const fp = new X509Certificate(readFileSync(tls.cert)).fingerprint256;
     log('impronta SHA-256 del certificato:', fp);
   } else server = createHttp((req, res) => app.handle(req, res, false));
@@ -68,17 +63,15 @@ async function serve() {
     if (f) log(`Prima configurazione: il codice è nel file ${f}`);
   });
 
-  // segnale di servizio attivo: impedisce la manutenzione da riga di comando mentre gira
   const beat = join(cfg.dataDir, '.running');
-  const touch = () => { try { writeFileSync(beat, String(process.pid)); utimesSync(beat, new Date(), new Date()); } catch { /* */ } };
+  const touch = () => { try { writeFileSync(beat, String(process.pid)); utimesSync(beat, new Date(), new Date()); } catch {} };
   touch(); setInterval(touch, 20_000).unref();
 
-  // copia giornaliera cifrata
   const tick = () => { const last = Date.parse(store.state.lastBackup || '') || 0; if (store.adminExists && Date.now() - last > 23.5 * 3600_000) { try { log('copia di sicurezza', store.backup()); } catch (e) { console.error('copia non riuscita', e); } } };
   setTimeout(tick, 60_000).unref();
   setInterval(tick, 3600_000).unref();
 
-  const stop = () => { log('arresto'); try { rmSync(beat, { force: true }); } catch { /* */ } server.close(); setTimeout(() => process.exit(0), 2000).unref(); };
+  const stop = () => { log('arresto'); try { rmSync(beat, { force: true }); } catch {} server.close(); setTimeout(() => process.exit(0), 2000).unref(); };
   process.on('SIGTERM', stop);
   process.on('SIGINT', stop);
 }

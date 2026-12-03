@@ -13,7 +13,6 @@
     const st = s.find((x) => x.t >= from) || s[0];
     return Math.max(0, (end.invested - st.invested) / Math.max(1, (end.t - st.t) / (30.44 * 864e5)));
   }
-  // usa i parametri salvati in Pianifica; compare solo dopo averla aperta almeno una volta
   const f = $derived.by(() => {
     let p: Record<string, unknown>;
     try { p = JSON.parse(app.settings.plan || ''); } catch { return null; }

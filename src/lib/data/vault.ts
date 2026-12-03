@@ -1,5 +1,3 @@
-// Archivio cifrato: intestazione (vault.json) con le chiavi avvolte, dati in marea.db.enc.
-// Il database vive solo in memoria (sql.js) e su disco esiste solo cifrato.
 import { invoke } from '@tauri-apps/api/core';
 import { type Db } from './db';
 import { loadSqlJs, openSqlJs } from './sqljs';
@@ -30,7 +28,6 @@ async function writeHeader(h: VaultHeader) { await invoke('vault_write_header', 
 const writeData = (bytes: Uint8Array) => invoke('vault_write_data', bytes, { headers: { 'Content-Type': 'application/octet-stream' } });
 const readData = async () => new Uint8Array(await invoke<ArrayBuffer>('vault_read_data'));
 
-// ---------- sblocco ----------
 export async function unlockPassword(h: VaultHeader, user: string, pass: string, code: string): Promise<Uint8Array> {
   const dek = user.trim().toLowerCase() === h.user.toLowerCase() ? await unwrapKey(h.pw, pass) : null;
   if (!dek) throw new VaultError('credentials', tk('Nome utente o password non corretti.'));
@@ -61,7 +58,6 @@ export async function unlockOidc(h: VaultHeader): Promise<Uint8Array> {
   catch (e) { throw new VaultError('cancelled', String(e)); }
 }
 
-// ---------- database in memoria ----------
 export async function openVaultDb(dek: Uint8Array, h: VaultHeader): Promise<Db> {
   const plain = await decryptData(dek, await readData());
   session = { dek, header: h };
@@ -70,28 +66,22 @@ export async function openVaultDb(dek: Uint8Array, h: VaultHeader): Promise<Db> 
   return db;
 }
 
-// ---------- attivazione e disattivazione ----------
-/** Cifra il database in chiaro esistente. Restituisce il codice di recupero da mostrare una sola volta. */
 export async function createVault(user: string, pass: string, deletePlainBackups: boolean): Promise<string> {
   const plain = new Uint8Array(await invoke<ArrayBuffer>('plain_db_read'));
   const SQL = await loadSqlJs();
-  // verifica che il file sia leggibile prima di eliminare qualcosa
   const check = new SQL.Database(plain.length ? plain : undefined);
   const bytes = check.export(); check.close();
   const dek = rand(32);
   const recovery = newRecoveryCode();
   const h: VaultHeader = { v: 1, user: user.trim(), created: new Date().toISOString(), pw: await wrapKey(dek, pass), rec: await wrapKey(dek, normalizeRecovery(recovery), 200_000) };
   await writeData(await encryptData(dek, bytes));
-  // rilettura di controllo: se non si decifra, non tocco il database in chiaro
   const back = await decryptData(dek, await readData());
   if (back.length !== bytes.length) throw new Error(tk('verifica della copia cifrata non riuscita'));
   await invoke('vault_write_header', { header: JSON.stringify(h, null, 1) });
-  // se il file è ancora aperto, viene eliminato al prossimo avvio (vault_exists)
   try { await invoke('plain_db_remove', { backups: deletePlainBackups }); } catch (e) { console.warn(e); }
   return recovery;
 }
 
-/** Torna al database in chiaro (richiede l'archivio sbloccato). */
 export async function disableVault(db: Db) {
   await db.persist?.();
   const plain = await decryptData(session!.dek, await readData());
@@ -100,7 +90,6 @@ export async function disableVault(db: Db) {
   session = null;
 }
 
-// ---------- gestione degli accessi (archivio sbloccato) ----------
 const need = () => { if (!session) throw new Error(tk('archivio bloccato')); return session; };
 
 export async function changePassword(oldPass: string, newPass: string, newUser?: string) {

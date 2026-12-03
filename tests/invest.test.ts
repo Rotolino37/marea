@@ -16,7 +16,7 @@ describe('acquisto guidato', () => {
   it('ribilanciamento: l’importo va ai titoli sottopesati, la somma è l’importo', () => {
     const a = idealAmounts(mine, 400, 'rebalance');
     expect(a.reduce((s, x) => s + x, 0)).toBeCloseTo(400, 6);
-    expect(a[1]).toBeGreaterThan(a[0]); // XSX6 è il più sottopesato
+    expect(a[1]).toBeGreaterThan(a[0]);
     expect(a.every((x) => x >= 0)).toBe(true);
   });
   it('divisione semplice: importo per percentuale', () => {
@@ -34,7 +34,6 @@ describe('acquisto guidato', () => {
   it('quote frazionate: usa quasi tutto l’importo', () => {
     const p = allocate(mine, 400, { mode: 'rebalance', whole: false, fee: 0 });
     expect(p.left).toBeLessThan(0.1);
-    // dopo l'acquisto i pesi si avvicinano all'obiettivo
     const before = Math.abs(4810.4 / 16781.03 * 100 - 30);
     expect(Math.abs(p.buys[1].afterPct - 30)).toBeLessThan(before);
   });

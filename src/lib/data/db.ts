@@ -1,4 +1,3 @@
-// Accesso al database SQLite: plugin SQL di Tauri nell'app, sql.js nel browser (anteprima e demo).
 export interface Db {
   execute(sql: string, params?: unknown[]): Promise<{ lastInsertId?: number; rowsAffected: number }>;
   select<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<T[]>;
@@ -9,7 +8,6 @@ export interface Db {
 export { isTauri } from '../platform';
 import { isTauri } from '../platform';
 
-/** Migrazioni in ordine. Non modificare quelle già pubblicate: aggiungerne di nuove. */
 export const MIGRATIONS: string[] = [
   `CREATE TABLE IF NOT EXISTS accounts(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, currency TEXT NOT NULL DEFAULT 'EUR', created TEXT NOT NULL);
    CREATE TABLE IF NOT EXISTS imports(id INTEGER PRIMARY KEY, account_id INTEGER NOT NULL, filename TEXT, format TEXT, at TEXT NOT NULL, rows_total INTEGER, rows_new INTEGER, rows_dup INTEGER);
@@ -25,9 +23,7 @@ export const MIGRATIONS: string[] = [
    CREATE TABLE IF NOT EXISTS prices(symbol TEXT NOT NULL, date TEXT NOT NULL, close REAL NOT NULL, PRIMARY KEY(symbol, date));
    CREATE TABLE IF NOT EXISTS price_meta(symbol TEXT PRIMARY KEY, currency TEXT, exchange TEXT, name TEXT, last_price REAL, prev_close REAL, last_time INTEGER, source TEXT, history_fetched TEXT);
    CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);`,
-  // 2: frazionamenti azionari (split) per correggere le quantità
   `CREATE TABLE IF NOT EXISTS splits(symbol TEXT NOT NULL, date TEXT NOT NULL, ratio REAL NOT NULL, PRIMARY KEY(symbol, date));`,
-  // 3: costo annuo del fondo (TER, %)
   `ALTER TABLE instruments ADD COLUMN ter REAL;`,
 ];
 
@@ -43,7 +39,6 @@ export async function migrate(db: Db, beforeMigrate?: (from: number, to: number)
 
 let current: Db | null = null;
 
-/** Database già aperto altrove (archivio cifrato sbloccato). */
 export function useDb(db: Db) { current = db; }
 
 export async function openDb(): Promise<Db> {

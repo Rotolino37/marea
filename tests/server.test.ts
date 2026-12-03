@@ -1,4 +1,3 @@
-// Server: configurazione iniziale, TOTP obbligatorio, inviti, portafoglio cifrato, limiti e protezioni.
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createServer, type Server } from 'node:http';
 import { mkdtempSync, readFileSync, readdirSync, existsSync } from 'node:fs';
@@ -94,9 +93,7 @@ describe('server', () => {
     recoveryCode = acc.recovery; userDek = acc.dek;
     const fin = await call('/api/invite/finish', { who: 'u', body: { token, ticket: st.data.ticket, code: code(userSecret), kdf: acc.kdf, authKey: acc.authKey, rec: acc.rec, header: acc.header } });
     expect(fin.status).toBe(200);
-    // il link vale una volta sola
     expect((await call('/api/invite/info', { who: 'x', body: { token } })).status).toBe(404);
-    // portafoglio: vuoto al primo accesso, poi scritto con controllo di versione
     expect((await call('/api/vault/data', { who: 'u' })).status).toBe(204);
     const blob = await encryptData(acc.dek, new TextEncoder().encode('SQLite format 3\0 finto'));
     const put = await call('/api/vault/data', { who: 'u', method: 'PUT', raw: blob, headers: { 'Content-Type': 'application/octet-stream', 'If-Match': '"0"' } });
@@ -124,7 +121,6 @@ describe('server', () => {
   it('password dimenticata: codice di recupero + TOTP, la chiave dati resta la stessa', async () => {
     const { normalizeRecovery } = await import('../src/lib/core/vaultcrypto');
     const { rewrapPassword } = await import('../src/lib/core/accountcrypto');
-    // un minuto dopo: i codici già usati non valgono più
     const realNow = Date.now.bind(Date);
     const spy = vi.spyOn(Date, 'now').mockImplementation(() => realNow() + 90_000);
     const pre = await call('/api/recover/prelogin', { who: 'r', body: { username: 'marco' } });
@@ -136,7 +132,6 @@ describe('server', () => {
     userPass = 'nuova frase ancora più lunga';
     const w = await rewrapPassword(dek!, st.data.header, userPass);
     expect((await call('/api/recover/finish', { who: 'r', body: { ticket: st.data.ticket, kdf: w.kdf, authKey: w.authKey, header: w.header } })).status).toBe(200);
-    // la sessione precedente è stata chiusa
     expect((await call('/api/vault', { who: 'l' })).status).toBe(401);
     expect((await call('/api/vault', { who: 'r' })).status).toBe(200);
     spy.mockRestore();
@@ -176,7 +171,6 @@ describe('server', () => {
     const r = await call(`/api/admin/users/${marco.id}/reset-totp`, { body: { code: code(adminSecret, 1) } });
     expect(r.status).toBe(200);
     expect(r.data.url).toContain('#/invite/');
-    // il vecchio codice non vale più
     const pre = await call('/api/prelogin', { who: 'q', body: { username: 'marco' } });
     const d = await derive(userPass, pre.data.kdf);
     expect((await call('/api/login', { who: 'q', body: { username: 'marco', authKey: d.auth, code: code(userSecret) } })).status).toBe(401);

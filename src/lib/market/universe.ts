@@ -1,4 +1,3 @@
-// Titoli seguiti nella sezione Mercati (azioni USA per settore), materie prime e fonti di notizie.
 import { tk } from '../i18n/index.svelte';
 
 export interface Sector { id: string; name: string; desc: string; stocks: [string, string][] }
@@ -70,7 +69,6 @@ export const COMMODITIES: { symbol: string; name: string; group: CommodityGroup;
   { symbol: 'HE=F', name: tk('Suini'), group: 'livestock', unit: 'USc/lb' },
 ];
 
-/** Fonti delle notizie: testate finanziarie principali, in più lingue. Gli indirizzi dei feed possono cambiare: quelli non raggiungibili vengono segnalati. */
 export const FEEDS: { id: string; name: string; lang: string; url: string }[] = [
   { id: 'reuters', name: 'Reuters', lang: 'en', url: 'https://news.google.com/rss/search?q=when:2d+site:reuters.com+markets&hl=en-US&gl=US&ceid=US:en' },
   { id: 'bloomberg', name: 'Bloomberg', lang: 'en', url: 'https://feeds.bloomberg.com/markets/news.rss' },

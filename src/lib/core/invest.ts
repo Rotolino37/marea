@@ -1,10 +1,8 @@
-// Quanto comprare di ogni titolo con un importo, verso un'allocazione obiettivo, senza vendere.
 
-export interface Item { key: string; price: number; value: number; target: number } // target in % (somma 100)
+export interface Item { key: string; price: number; value: number; target: number }
 export interface Buy { key: string; qty: number; cost: number; fee: number; after: number; afterPct: number; targetPct: number }
 export interface Plan { buys: Buy[]; spent: number; fees: number; left: number; total: number }
 
-/** Pesi attuali arrotondati al 5% più vicino, con somma esattamente 100 (es. 45,4 · 28,4 · 25,5 → 45 · 30 · 25). */
 export function roundWeights(values: number[], step = 5): number[] {
   const tot = values.reduce((s, v) => s + v, 0);
   if (!tot) return values.map((_, i) => (i === 0 ? 100 : 0));
@@ -22,17 +20,11 @@ export function roundWeights(values: number[], step = 5): number[] {
   return r;
 }
 
-/**
- * Importo ideale per titolo.
- * rebalance: porta il portafoglio (solo i titoli scelti) il più vicino possibile all'obiettivo, senza vendere.
- * split: divide l'importo secondo le percentuali, ignorando il portafoglio.
- */
 export function idealAmounts(items: Item[], budget: number, mode: 'rebalance' | 'split'): number[] {
   const w = items.map((i) => Math.max(0, i.target) / 100);
   if (mode === 'split' || budget <= 0) return w.map((x) => x * Math.max(0, budget));
   const T = items.reduce((s, i) => s + i.value, 0) + budget;
   const gap = items.map((it, k) => w[k] * T - it.value);
-  // minimo di Σ(scarto² / peso) con importi ≥ 0: a = max(0, gap − λ·w), λ ≥ 0 tale che Σa = budget
   const sum = (l: number) => gap.reduce((s, g, k) => s + Math.max(0, g - l * w[k]), 0);
   let lo = 0, hi = T * 10 + 1;
   for (let n = 0; n < 200; n++) { const mid = (lo + hi) / 2; if (sum(mid) > budget) lo = mid; else hi = mid; }
@@ -46,7 +38,6 @@ export function allocate(items: Item[], amount: number, opt: { mode: 'rebalance'
   const dec = opt.decimals ?? 4;
   let active = items.map((i) => i.target > 0 && i.price > 0);
   let ideal: number[] = [];
-  // le commissioni dipendono da quanti ordini fai: due passaggi, poi i titoli con importi troppo piccoli escono
   for (let pass = 0; pass < 3; pass++) {
     const orders = active.filter(Boolean).length;
     const budget = Math.max(0, amount - orders * fee);
@@ -62,9 +53,7 @@ export function allocate(items: Item[], amount: number, opt: { mode: 'rebalance'
   const cost = () => qty.reduce((s, q, k) => s + q * items[k].price, 0) + qty.filter((q) => q > 0).length * fee;
 
   if (opt.whole) {
-    // quote intere: aggiungo una quota alla volta dove riduce di più lo scarto dall'obiettivo, finché ci sta nel budget
     const T = (opt.mode === 'rebalance' ? items.reduce((s, i) => s + i.value, 0) : 0) + amount;
-    // obiettivo su tutti i titoli scelti (anche quelli esclusi dal calcolo ideale, per esempio perché una quota costa più dell'importo)
     const tw = items.reduce((s, i) => s + Math.max(0, i.target), 0) || 1;
     const goal = items.map((i) => (Math.max(0, i.target) / tw) * T);
     const held = (k: number) => (opt.mode === 'rebalance' ? items[k].value : 0) + qty[k] * items[k].price;

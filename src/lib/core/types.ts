@@ -8,21 +8,18 @@ export const KIND_LABEL: Record<Kind, string> = {
 };
 export const KINDS = Object.keys(KIND_LABEL) as Kind[];
 
-/** Riga letta dal file, prima di finire nel database. */
 export interface ImportRow {
-  i: number;                // riga nel file
-  date: string;             // YYYY-MM-DD
+  i: number;
+  date: string;
   valueDate: string | null;
   description: string;
   fullDesc: string | null;
-  amount: number;           // nella valuta del conto, con segno
+  amount: number;
   currency: string;
   kind: Kind;
-  /** true se il tipo deriva da una regola sicura; false se va confermato dall'utente */
   sure: boolean;
-  /** chiave usata per raggruppare righe simili nella revisione */
   group: string;
-  alias: string | null;     // nome del titolo come appare nel file
+  alias: string | null;
   isin: string | null;
   ticker: string | null;
   exchange: string | null;
@@ -30,7 +27,7 @@ export interface ImportRow {
   price: number | null;
   fee: number | null;
   tax: number | null;
-  pending: boolean;         // movimento non ancora contabilizzato
+  pending: boolean;
 }
 
 export interface Account { id: number; name: string; currency: string; created: string }
@@ -63,11 +60,11 @@ export interface Quote {
   prevClose: number | null;
   open?: number | null; high?: number | null; low?: number | null; volume?: number | null;
   currency: string | null;
-  time: number | null;      // epoch s dell'ultimo scambio
+  time: number | null;
   source: 'borsaitaliana' | 'yahoo' | 'cache' | 'manual' | 'demo';
   exchange?: string | null;
   name?: string | null;
-  phase?: string | null;    // fase dichiarata dalla borsa, se disponibile
-  fundCurrency?: string | null; // valuta di denominazione del fondo (es. USD per un ETF quotato in EUR)
+  phase?: string | null;
+  fundCurrency?: string | null;
   error?: string;
 }

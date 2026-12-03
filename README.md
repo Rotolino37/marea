@@ -58,7 +58,7 @@ Your broker shows a balance. Marea shows the whole story: every deposit, every p
 - Markets: US stocks with the analyst consensus (Strong Buy to Sell), price target and market cap, filtered by rating or by "in the news"; commodities by group; 18 sectors with a short description. A ticker tape on top, trending stocks or your own list.
 - A watchlist for anything you want to follow without owning it: stocks, ETFs and commodities, added with a star, with price alerts.
 - A profile for every instrument: chart, key statistics, analyst recommendations and price targets, upcoming results and dividends, company profile, and for ETFs the cost (TER), top holdings and sectors.
-- News from the main financial publications, in every language, with filters by source and language. Articles open in your browser.
+- News from the main financial publications, in every language, with filters by source and language, and one-click translation into your language: on device (Bergamot) or with your own DeepL API key. Articles open in your browser.
 
 **Know what to buy with your next €400**
 - "Invest an amount" opens a three-step window: pick your holdings (and any new ETF or stock by ISIN or ticker), enter the amount, the fee per order and the weights, and Marea tells you how many shares to buy of each.
@@ -183,7 +183,7 @@ Then follow the steps in the browser:
 4. **Invite your user.** In **Users → Invite a user**, enter your username and create the link. Open it on your phone (scan the QR code) or in another browser. Choose your password, register the authenticator app and save the recovery code.
 5. **Start using Marea.** Import your statements, from the phone or from a computer.
 
-Image tags: `ghcr.io/rotolino37/marea:latest` is the latest stable release, `:beta` also gets betas, and `:2026.12.1-beta.8` pins an exact version.
+Image tags: `ghcr.io/rotolino37/marea:latest` is the latest stable release, `:beta` also gets betas, and `:2026.12.1-beta.9` pins an exact version.
 
 ```bash
 docker compose pull && docker compose up -d                                     # update
@@ -285,7 +285,7 @@ The admin console's **Settings** tab sets the inactivity lock, the session lengt
 - Everything lives in one SQLite file: `%APPDATA%\io.github.rotolino37.marea\marea.db` on Windows. Settings → Data opens the folder, saves a copy anywhere you like and sets up automatic backups.
 - With encryption on, the folder holds `vault.json` (the data key, wrapped by your password with PBKDF2-SHA256 and by the recovery code) and `marea.db.enc` (AES-256-GCM). The unencrypted database and its old copies are overwritten and deleted when you turn encryption on.
 - Before any database schema change, Marea copies the file to the `backups` folder next to it.
-- The only network requests go to the price sources (Yahoo Finance, Borsa Italiana) for the symbols you hold, follow or open in Markets, to the news feeds of the publications listed in News, and to GitHub to check for a new version. No analytics, no telemetry.
+- The only network requests go to the price sources (Yahoo Finance, Borsa Italiana) for the symbols you hold, follow or open in Markets, to the news feeds of the publications listed in News, to GitHub to check for a new version, and, only if you use translation, to Mozilla's model storage (one-time download) or to DeepL with your own key. No analytics, no telemetry.
 - The AI connector, when you turn it on, writes `mcp-snapshot.json` next to the database (not available with encryption on, since it would be an unencrypted copy). The connector reads only that file and never writes. What the assistant then sends to its own model is up to the assistant you use.
 
 ## Development

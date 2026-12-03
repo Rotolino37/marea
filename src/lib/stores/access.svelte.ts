@@ -1,4 +1,3 @@
-// Accesso alla versione server: configurazione iniziale, login con TOTP, inviti, recupero, sblocco dopo il ricaricamento.
 import { api, ApiError } from '../platform';
 import { derive, newAccount, openKey, rewrapPassword, rewrapRecovery, type Kdf, type ServerHeader } from '../core/accountcrypto';
 import { normalizeRecovery } from '../core/vaultcrypto';
@@ -11,14 +10,11 @@ export interface Opened { role: 'admin' | 'user'; username: string; dek?: Uint8A
 
 class Access {
   status = $state<Status | null>(null);
-  /** sessione scaduta durante l'uso: si accede di nuovo senza perdere i dati in memoria */
   reauth = $state(false);
-  /** conflitti di salvataggio (contatore: ogni nuovo conflitto riapre l'avviso) */
   conflict = $state(0);
 
   async refresh() { this.status = await api<Status>('/api/status'); return this.status; }
 
-  /** Dopo l'accesso: per un utente apre la chiave dati con la password (resta solo in memoria). */
   private async open(username: string, role: 'admin' | 'user', kek: CryptoKey | null): Promise<Opened> {
     if (role === 'admin') return { role, username };
     const v = await api<{ header: ServerHeader | null; version: number }>('/api/vault');
@@ -36,7 +32,6 @@ class Access {
     return this.open(r.username, r.role, d.kek);
   }
 
-  /** Pagina ricaricata con la sessione ancora attiva: basta la password. */
   async unlock(password: string): Promise<Opened> {
     const s = this.status!.session!;
     const { kdf } = await api<{ kdf: Kdf }>('/api/prelogin', { body: { username: s.username } });
@@ -47,7 +42,6 @@ class Access {
 
   async logout() { await api('/api/logout', { method: 'POST', body: {} }).catch(() => {}); }
 
-  // ----- prima configurazione -----
   setupStart(token: string, username: string) { return api<Enroll>('/api/setup/start', { body: { token, username } }); }
   async setupFinish(token: string, ticket: string, password: string, code: string) {
     const kdf = (await import('../core/accountcrypto')).newKdf();
@@ -55,14 +49,12 @@ class Access {
     return api<{ username: string; role: 'admin' }>('/api/setup/finish', { body: { token, ticket, kdf, authKey: d.auth, code: code.replace(/\s/g, '') } });
   }
 
-  // ----- inviti -----
   inviteInfo(token: string) { return api<{ kind: 'invite' | 'reenroll'; username: string; kdf: Kdf | null; expires: number }>('/api/invite/info', { body: { token } }); }
   async inviteStart(token: string, kind: 'invite' | 'reenroll', password?: string, kdf?: Kdf | null) {
     const body: Record<string, unknown> = { token };
     if (kind === 'reenroll') body.authKey = (await derive(password || '', kdf!)).auth;
     return api<Enroll>('/api/invite/start', { body });
   }
-  /** Nuovo utente: crea qui la chiave dati e il codice di recupero. Restituisce il codice da mostrare una volta. */
   async inviteFinish(token: string, ticket: string, code: string, password?: string): Promise<{ opened: Opened; recovery?: string }> {
     const c = code.replace(/\s/g, '');
     if (!password) {
@@ -74,7 +66,6 @@ class Access {
     return { opened: { role: r.role, username: r.username, dek: a.dek, header: a.header, version: 0 }, recovery: a.recovery };
   }
 
-  // ----- password dimenticata -----
   async recover(username: string, recovery: string, code: string, newPassword: string): Promise<Opened> {
     const user = username.trim().toLowerCase();
     const { kdf } = await api<{ kdf: Kdf }>('/api/recover/prelogin', { body: { username: user } });
@@ -88,7 +79,6 @@ class Access {
     return { role: r.role, username: r.username, dek, header: w.header, version: v.version };
   }
 
-  // ----- account -----
   private async currentAuth(password: string) {
     const s = this.status!.session!;
     const { kdf } = await api<{ kdf: Kdf }>('/api/prelogin', { body: { username: s.username } });

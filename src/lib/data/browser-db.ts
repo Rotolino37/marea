@@ -1,4 +1,3 @@
-// Database nel browser (sql.js): usato per l'anteprima web e la demo, salvato in localStorage.
 import initSqlJs from 'sql.js';
 import wasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
 import { migrate, type Db } from './db';
@@ -11,7 +10,7 @@ export async function openBrowserDb(): Promise<Db> {
   try {
     const b64 = localStorage.getItem(KEY);
     if (b64) saved = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-  } catch { /* storage non disponibile */ }
+  } catch {}
   const sql = new SQL.Database(saved || undefined);
   const conv = (q: string) => q.replace(/\$\d+/g, '?');
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -21,7 +20,7 @@ export async function openBrowserDb(): Promise<Db> {
       let s = '';
       for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
       localStorage.setItem(KEY, btoa(s));
-    } catch { /* quota superata: resta in memoria */ }
+    } catch {}
   };
   const db: Db = {
     execute: async (q, p = []) => {
@@ -46,4 +45,4 @@ export async function openBrowserDb(): Promise<Db> {
   return db;
 }
 
-export function resetBrowserDb() { try { localStorage.removeItem(KEY); } catch { /* */ } }
+export function resetBrowserDb() { try { localStorage.removeItem(KEY); } catch {} }

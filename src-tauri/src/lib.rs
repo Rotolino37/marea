@@ -9,8 +9,6 @@ use tauri::{AppHandle, Manager};
 
 const DB_FILE: &str = "marea.db";
 
-/// Cartella dei dati: il plugin SQL salva il database nella cartella di configurazione dell'app
-/// (su Windows %APPDATA%\io.github.rotolino37.marea).
 fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
     app.path().app_config_dir().map_err(|e| e.to_string())
 }
@@ -20,7 +18,6 @@ fn data_path(app: AppHandle) -> Result<String, String> {
     Ok(data_dir(&app)?.join(DB_FILE).to_string_lossy().into_owned())
 }
 
-/// Copia del database nella sottocartella "backups", con data e motivo nel nome.
 #[tauri::command]
 fn backup_db(app: AppHandle, tag: String) -> Result<String, String> {
     let dir = data_dir(&app)?;
@@ -37,7 +34,6 @@ fn backup_db(app: AppHandle, tag: String) -> Result<String, String> {
     Ok(dst.to_string_lossy().into_owned())
 }
 
-/// Esporta una copia del database nel percorso scelto dall'utente.
 #[tauri::command]
 fn export_db(app: AppHandle, dest: String) -> Result<(), String> {
     let src = data_dir(&app)?.join(DB_FILE);
@@ -46,8 +42,6 @@ fn export_db(app: AppHandle, dest: String) -> Result<(), String> {
 
 const RELEASES: &str = "https://github.com/Rotolino37/marea/releases/download/";
 
-/// Scarica il programma di installazione della nuova versione, lo avvia e chiude l'app.
-/// Accetta solo file delle release ufficiali del progetto su GitHub.
 #[tauri::command]
 async fn install_update(app: AppHandle, url: String) -> Result<(), String> {
     if !url.starts_with(RELEASES) || !url.to_lowercase().ends_with(".exe") {
@@ -67,13 +61,11 @@ async fn install_update(app: AppHandle, url: String) -> Result<(), String> {
     let name = url.rsplit('/').next().unwrap_or("marea-setup.exe").to_string();
     let path = std::env::temp_dir().join(name);
     fs::write(&path, &bytes).map_err(|e| e.to_string())?;
-    // /P: installazione con sola barra di avanzamento · /R: riapre Marea al termine
     std::process::Command::new(&path).args(["/P", "/R"]).spawn().map_err(|e| e.to_string())?;
     app.exit(0);
     Ok(())
 }
 
-/// Fotografia del portafoglio per il connettore MCP. Scritta solo se il connettore è attivo.
 #[tauri::command]
 fn write_mcp_snapshot(app: AppHandle, json: String) -> Result<(), String> {
     serde_json::from_str::<Value>(&json).map_err(|e| e.to_string())?;
@@ -103,7 +95,6 @@ fn claude_config_path() -> Option<PathBuf> {
     Some(base.join("Claude").join("claude_desktop_config.json"))
 }
 
-/// Percorso dell'eseguibile e stato della configurazione di Claude Desktop.
 #[tauri::command]
 fn mcp_info() -> Result<Value, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?.to_string_lossy().into_owned();
@@ -115,7 +106,6 @@ fn mcp_info() -> Result<Value, String> {
     Ok(json!({ "exe": exe, "claude_config": cfg.map(|p| p.to_string_lossy().into_owned()), "installed": installed }))
 }
 
-/// Aggiunge Marea ai server MCP di Claude Desktop, con copia di sicurezza del file originale.
 #[tauri::command]
 fn install_claude_config() -> Result<String, String> {
     let path = claude_config_path().ok_or("cartella di Claude Desktop non trovata")?;
@@ -135,8 +125,6 @@ fn install_claude_config() -> Result<String, String> {
     Ok(path.to_string_lossy().into_owned())
 }
 
-/// Copia di sicurezza in una cartella scelta dall'utente, mantenendo solo le ultime `keep`.
-/// Con l'archivio cifrato copia i file cifrati, altrimenti il database.
 #[tauri::command]
 fn backup_to(app: AppHandle, dest: String, keep: u32) -> Result<String, String> {
     let src_dir = data_dir(&app)?;
@@ -154,7 +142,6 @@ fn backup_to(app: AppHandle, dest: String, keep: u32) -> Result<String, String> 
         if !p.exists() { return Err(format!("{src} non trovato")); }
         fs::copy(&p, out.join(name)).map_err(|e| e.to_string())?;
     }
-    // rotazione: raggruppa per data nel nome
     let mut stamps: Vec<String> = fs::read_dir(&out).map_err(|e| e.to_string())?.flatten()
         .filter_map(|e| e.file_name().to_str().map(|s| s.to_string()))
         .filter(|n| n.starts_with("marea-") && (n.ends_with(".db") || n.ends_with(".db.enc") || n.ends_with(".vault.json")))
@@ -186,7 +173,7 @@ pub fn run() {
             vault::vault_exists, vault::vault_header, vault::vault_write_header, vault::vault_read_data, vault::vault_write_data,
             vault::plain_db_read, vault::plain_db_write, vault::plain_db_remove, vault::vault_remove,
             vault::hello_available, vault::hello_enroll, vault::hello_unlock, vault::dpapi_protect, vault::oidc_login, vault::oidc_unlock,
-            markets::yahoo_summary, markets::yahoo_detail, markets::fetch_feeds])
+            markets::yahoo_summary, markets::yahoo_detail, markets::yahoo_get, markets::fetch_feeds])
         .run(tauri::generate_context!())
         .expect("errore durante l'avvio di Marea");
 }

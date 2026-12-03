@@ -1,11 +1,9 @@
-// Database in memoria (sql.js) salvato cifrato altrove: file locale (archivio desktop) o server.
 import initSqlJs from 'sql.js';
 import wasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
 import { migrate, type Db } from './db';
 
 export const loadSqlJs = () => initSqlJs({ locateFile: () => wasmUrl });
 
-/** save riceve il database esportato; i salvataggi sono in coda e mai sovrapposti. */
 export function makeSqlJsDb(sql: import('sql.js').Database, save: (bytes: Uint8Array) => Promise<void>, onError?: (e: unknown) => void): Db & { persist(): Promise<void>; exportBytes(): Uint8Array; dirty(): boolean } {
   const conv = (q: string) => q.replace(/\$\d+/g, '?');
   let timer: ReturnType<typeof setTimeout> | null = null;

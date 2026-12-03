@@ -31,7 +31,6 @@ describe('simulatori', () => {
     expect(m.fireAge!).toBeLessThanOrEqual(p.fireAge ?? 999);
     const withPension = simulateFire({ ...base, income: [{ from: 35, monthly: 1000 }] }, 7);
     expect(withPension.rows[0].needed).toBeLessThan(m.rows[0].needed);
-    // 2000 €/mese al 4% senza tasse né inflazione nel primo anno: 600.000
     const plain = simulateFire({ ...base, tax: 0 }, 7);
     expect(plain.rows[0].needed).toBeCloseTo(600000, 0);
   });

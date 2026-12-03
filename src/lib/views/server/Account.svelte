@@ -1,5 +1,4 @@
 <script lang="ts">
-  // Account sul server: password, codice di recupero, app di autenticazione, sessioni, copia dei dati.
   import { app } from '../../stores/app.svelte';
   import { access, type Enroll } from '../../stores/access.svelte';
   import { passwordProblem } from '../../core/accountcrypto';
@@ -44,7 +43,6 @@
   const logoutAll = () => act(async () => { await app.db?.persist?.(); await access.logoutAll(); location.reload(); });
   const logout = () => act(async () => { await app.logout(); });
 
-  // copia in chiaro: resta sul dispositivo dell'utente
   function exportDb() {
     const db = app.db as unknown as { exportBytes?: () => Uint8Array };
     if (!db?.exportBytes) return;
@@ -64,7 +62,7 @@
       setTimeout(() => location.reload(), 900);
     });
   }
-  async function copy() { try { await navigator.clipboard.writeText(recovery); app.toast(t('Codice copiato.'), 'ok'); } catch { /* */ } }
+  async function copy() { try { await navigator.clipboard.writeText(recovery); app.toast(t('Codice copiato.'), 'ok'); } catch {} }
 </script>
 
 <section>

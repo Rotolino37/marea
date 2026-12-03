@@ -1,4 +1,3 @@
-// Fotografia del portafoglio per il connettore MCP locale (letta da `marea --mcp`).
 import type { PortfolioResult } from './engine';
 import { today } from './engine';
 import { xirr } from './plan';

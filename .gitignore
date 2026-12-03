@@ -14,3 +14,4 @@ Thumbs.db
 src-tauri/gen/
 server-dist/
 __pycache__/
+public/bergamot/

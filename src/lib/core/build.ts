@@ -1,4 +1,3 @@
-// Dal foglio grezzo alle righe da importare.
 import { classifyText, groupKey, isPendingStatus, ISIN_RX, kindFromType } from './classify';
 import { adjacentCurrency, type Mapping } from './detect';
 import { detectDecimal, detectMDY, norm, parseDate, parseNum, type Cell, type DecimalStyle, type Grid } from './parse';
@@ -69,7 +68,6 @@ export function buildRows(grid: Grid, hdr: number, headers: string[], map: Mappi
       if (c.quantity) quantity = c.quantity;
     }
     if (amount == null) amount = 0;
-    // file con importi sempre positivi: il segno lo dà il tipo
     if (unsigned && OUTFLOW.includes(kind)) amount = -Math.abs(amount);
     if (kind === 'sell' || kind === 'deposit' || kind === 'dividend' || kind === 'interest') {
       if (unsigned) amount = Math.abs(amount);
@@ -92,11 +90,10 @@ export function buildRows(grid: Grid, hdr: number, headers: string[], map: Mappi
       fee, tax, pending: isPendingStatus(get('status')),
     });
   });
-  rows.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)); // stabile: nello stesso giorno resta l'ordine del file
+  rows.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   return { rows, skipped, style, mdy };
 }
 
-/** Raggruppa le righe per la revisione: una scelta dell'utente vale per tutto il gruppo. */
 export interface RowGroup { key: string; label: string; kind: Kind; sure: boolean; count: number; total: number; sample: string }
 export function groupRows(rows: ImportRow[]): RowGroup[] {
   const m = new Map<string, RowGroup>();
@@ -113,7 +110,6 @@ export function groupRows(rows: ImportRow[]): RowGroup[] {
   return [...m.values()].sort((a, b) => Number(a.sure) - Number(b.sure) || b.count - a.count);
 }
 
-/** Impronta stabile di un movimento: due export che si sovrappongono producono le stesse impronte. */
 export function fingerprintKey(accountId: number, r: Pick<ImportRow, 'date' | 'amount' | 'description' | 'fullDesc'>): string {
   const text = (r.fullDesc || r.description || '').trim().toLowerCase().replace(/\s+/g, ' ');
   return `${accountId}|${r.date}|${r.amount.toFixed(2)}|${text}`;
@@ -124,7 +120,6 @@ export async function sha1(s: string): Promise<string> {
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-/** Impronte per un lotto: righe identiche nello stesso file ricevono un numero progressivo. */
 export async function fingerprints(accountId: number, rows: ImportRow[]): Promise<string[]> {
   const seen = new Map<string, number>();
   const out: string[] = [];

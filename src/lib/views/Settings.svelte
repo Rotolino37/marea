@@ -8,6 +8,7 @@
   import Security from './Security.svelte';
   import Alerts from './Alerts.svelte';
   import Account from './server/Account.svelte';
+  import Translation from './Translation.svelte';
   import { isServer } from '../platform';
 
   let tax = $state('');
@@ -16,7 +17,7 @@
   $effect(() => {
     if (!app.settingsOpen) return;
     tax = String(app.taxRate);
-    try { theme = localStorage.getItem('marea-theme') || 'system'; } catch { /* */ }
+    try { theme = localStorage.getItem('marea-theme') || 'system'; } catch {}
     if (isTauri()) import('@tauri-apps/api/core').then(({ invoke }) => invoke<string>('data_path')).then((p) => (path = p)).catch(() => {});
   });
 
@@ -27,7 +28,7 @@
   }
   function setTheme(t: string) {
     theme = t;
-    try { localStorage.setItem('marea-theme', t); } catch { /* */ }
+    try { localStorage.setItem('marea-theme', t); } catch {}
     document.documentElement.dataset.theme = t === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : t;
   }
   async function openFolder() {
@@ -42,7 +43,6 @@
     await invoke('export_db', { dest });
     app.toast(t('Copia del database salvata.'), 'ok');
   }
-  // connettore MCP
   let mcp = $state<{ exe: string; claude_config: string | null; installed: boolean } | null>(null);
   const mcpOn = $derived(app.settings.mcp_enabled === '1');
   $effect(() => { if (app.settingsOpen && isTauri()) import('@tauri-apps/api/core').then(({ invoke }) => invoke<typeof mcp>('mcp_info')).then((v) => (mcp = v)).catch(() => {}); });
@@ -60,7 +60,7 @@
       app.toast(t('Aggiunto a Claude Desktop ({p}). Riavvia Claude Desktop per usarlo.', { p }), 'ok');
     } catch (e) { app.toast(t('Configurazione non riuscita: {e}', { e: String(e) }), 'bad'); }
   }
-  async function copySnippet() { try { await navigator.clipboard.writeText(snippet); app.toast(t('Configurazione copiata.'), 'ok'); } catch { /* */ } }
+  async function copySnippet() { try { await navigator.clipboard.writeText(snippet); app.toast(t('Configurazione copiata.'), 'ok'); } catch {} }
 
   async function pickBackupDir() {
     const { open } = await import('@tauri-apps/plugin-dialog');
@@ -126,6 +126,7 @@
       <div class="btns"><button class="btn danger" onclick={resetDemo}>{t("Ripristina i dati di esempio")}</button></div>
     {/if}
   </section>
+  <Translation />
   {#if isServer()}<Account />{:else}<Security />
   <Alerts />
   <section>

@@ -24,7 +24,6 @@
   const step = $derived(STEPS[i]);
   const frame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
 
-  // ogni misura ha un numero: se l'utente va avanti in fretta, le misure vecchie vengono ignorate
   let token = 0;
   async function measure(scroll = true) {
     const my = ++token;
@@ -54,7 +53,6 @@
   });
 
   const W = 360, WC = 440, PAD = 8, GAP = 14;
-  // senza bersaglio lo spot si chiude al centro: l'oscuramento resta lo stesso elemento e non sfarfalla
   const spot = $derived(rect ? { left: rect.left - PAD, top: rect.top - PAD, width: rect.width + PAD * 2, height: rect.height + PAD * 2, r: 12 }
     : { left: vw / 2, top: vh / 2, width: 0, height: 0, r: 0 });
   const pos = $derived.by(() => {

@@ -1,17 +1,14 @@
-// Primitive crittografiche del server: solo node:crypto, nessuna dipendenza esterna.
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
 
 export const random = (n: number) => randomBytes(n);
 export const sha256 = (s: string | Buffer) => createHash('sha256').update(s).digest('hex');
 export const hmac = (key: Buffer, s: string) => createHmac('sha256', key).update(s).digest();
 
-/** Confronto a tempo costante fra stringhe (anche di lunghezza diversa). */
 export function safeEqual(a: string, b: string): boolean {
   const x = Buffer.from(sha256(a), 'hex'), y = Buffer.from(sha256(b), 'hex');
   return timingSafeEqual(x, y) && a.length === b.length;
 }
 
-// ---------- AES-256-GCM per i file su disco ----------
 const MAGIC = Buffer.from('MAREA1');
 
 export function seal(key: Buffer, plain: Buffer, aad: string): Buffer {
@@ -31,9 +28,6 @@ export function open(key: Buffer, blob: Buffer, aad: string): Buffer {
   return Buffer.concat([d.update(blob.subarray(34)), d.final()]);
 }
 
-// ---------- verificatore della chiave di accesso ----------
-// Il browser non invia mai la password: invia una chiave derivata (PBKDF2 600k + HKDF).
-// Qui la si conserva solo come hash scrypt, così un furto del disco non permette l'accesso.
 const SCRYPT = { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
 const scrypt = (pw: Buffer, salt: Buffer) => new Promise<Buffer>((ok, ko) => scryptCb(pw, salt, 32, SCRYPT, (e, k) => (e ? ko(e) : ok(k))));
 
@@ -45,14 +39,12 @@ export async function makeVerifier(secretB64: string): Promise<Verifier> {
 }
 
 export async function checkVerifier(v: Verifier | undefined, secretB64: string): Promise<boolean> {
-  // con verificatore assente calcola comunque l'hash: stesso tempo di risposta
   const salt = v ? Buffer.from(v.salt, 'base64') : randomBytes(16);
   const got = await scrypt(Buffer.from(String(secretB64 || ''), 'base64'), salt);
   const want = v ? Buffer.from(v.hash, 'base64') : randomBytes(32);
   return timingSafeEqual(got, want) && !!v;
 }
 
-// ---------- TOTP (RFC 6238: SHA-1, 6 cifre, 30 s) ----------
 const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 export function base32(b: Buffer): string {
   let bits = 0, val = 0, out = '';
@@ -77,7 +69,6 @@ export function totpAt(secretB32: string, step: number): string {
   return String(n % 1e6).padStart(6, '0');
 }
 
-/** Restituisce l'intervallo accettato, o null. Accetta ±1 intervallo; mai uno già usato (no replay). */
 export function checkTotp(secretB32: string, code: unknown, lastStep = -1, now = Date.now()): number | null {
   const c = String(code ?? '').replace(/\s/g, '');
   if (!/^\d{6}$/.test(c)) return null;
@@ -90,6 +81,5 @@ export const newTotpSecret = () => base32(randomBytes(20));
 export const otpauth = (secret: string, label: string) =>
   `otpauth://totp/${encodeURIComponent('Marea:' + label)}?secret=${secret}&issuer=Marea&algorithm=SHA1&digits=6&period=30`;
 
-/** Token leggibile per il file di configurazione iniziale: 120 bit, gruppi da 6. */
 export const setupToken = () => base32(randomBytes(15)).match(/.{6}/g)!.join('-');
 export const urlToken = () => randomBytes(32).toString('base64url');

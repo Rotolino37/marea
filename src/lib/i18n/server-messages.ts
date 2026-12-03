@@ -1,4 +1,3 @@
-// Messaggi del server mostrati nell'interfaccia: elencati qui perché siano tradotti (t(err.message)).
 import { tk } from './index.svelte';
 
 export const SERVER_MESSAGES = [

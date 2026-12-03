@@ -1,10 +1,23 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
+import { copyFileSync, mkdirSync } from 'node:fs';
 
 const host = process.env.TAURI_DEV_HOST;
 
+function bergamot(): Plugin {
+  const src = 'node_modules/@browsermt/bergamot-translator/worker';
+  const files = ['translator-worker.js', 'bergamot-translator-worker.js', 'bergamot-translator-worker.wasm'];
+  return {
+    name: 'bergamot-worker',
+    buildStart() {
+      mkdirSync('public/bergamot', { recursive: true });
+      for (const f of files) copyFileSync(`${src}/${f}`, `public/bergamot/${f}`);
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [svelte()],
+  plugins: [bergamot(), svelte()],
   clearScreen: false,
   server: { port: 1420, strictPort: true, host: host || false },
   envPrefix: ['VITE_', 'TAURI_ENV_'],

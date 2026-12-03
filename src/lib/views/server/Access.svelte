@@ -1,5 +1,4 @@
 <script lang="ts">
-  // Schermate di accesso della versione server: configurazione iniziale, login, sblocco, invito, recupero.
   import { onMount } from 'svelte';
   import { app } from '../../stores/app.svelte';
   import { access, type Enroll } from '../../stores/access.svelte';
@@ -54,7 +53,6 @@
   }
   onMount(() => {
     boot();
-    // link di invito aperto nella stessa scheda (cambia solo l'hash)
     const on = () => { if (!reauth && inviteToken() && inviteToken() !== token) boot(); };
     window.addEventListener('hashchange', on);
     return () => window.removeEventListener('hashchange', on);
@@ -83,7 +81,6 @@
     await app.enterServer(o);
   }
 
-  // ----- prima configurazione -----
   const setup1 = () => run(async () => {
     enroll = await access.setupStart(token.trim(), username.trim().toLowerCase());
     step = 2;
@@ -94,7 +91,6 @@
     await done({ role: r.role, username: r.username });
   });
 
-  // ----- accesso -----
   const login = () => run(async () => {
     const o = await access.login(username, pass, code);
     if (reauth) {
@@ -110,7 +106,6 @@
   const unlock = () => run(async () => { await done(await access.unlock(pass)); });
   const logout = () => run(async () => { await access.logout(); await access.refresh(); screen = 'login'; username = ''; pass = ''; });
 
-  // ----- invito o nuova registrazione del TOTP -----
   const invite1 = () => run(async () => {
     if (invite!.kind === 'invite') checkNewPassword(invite!.username);
     enroll = await access.inviteStart(token, invite!.kind, pass, invite!.kdf);
@@ -129,7 +124,6 @@
   });
   const invite3 = () => run(async () => { if (pending) await done(pending); });
 
-  // ----- recupero -----
   const recover = () => run(async () => {
     checkNewPassword(username);
     const o = await access.recover(username, recovery, code, pass);
@@ -137,7 +131,7 @@
     await done(o);
   });
 
-  async function copyRecovery() { try { await navigator.clipboard.writeText(shownRecovery); app.toast(t('Codice copiato.'), 'ok'); } catch { /* */ } }
+  async function copyRecovery() { try { await navigator.clipboard.writeText(shownRecovery); app.toast(t('Codice copiato.'), 'ok'); } catch {} }
   function downloadRecovery() {
     const blob = new Blob([`Marea - codice di recupero\nUtente: ${pending?.username}\nServer: ${location.origin}\n\n${shownRecovery}\n\nServe se dimentichi la password. Conservalo offline.\n`], { type: 'text/plain' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `marea-recupero-${pending?.username}.txt`; a.click();
@@ -148,7 +142,7 @@
 <main class="access" class:overlay={reauth}>
   <div class="box">
     <div class="brand"><Logo size={40} /><div><h1>Marea</h1>
-      <p class="muted">{screen === 'setup' ? t('Prima configurazione del server') : screen === 'invite' ? (invite?.kind === 'reenroll' ? t('Nuova app di autenticazione') : t('Crea il tuo accesso')) : screen === 'recover' ? t('Reimposta la password') : reauth ? t('Sessione scaduta: accedi di nuovo per salvare') : t('Portafoglio cifrato sul tuo server')}</p></div></div>
+      {#if screen === 'setup' || screen === 'invite' || screen === 'recover' || reauth}<p class="muted">{screen === 'setup' ? t('Prima configurazione') : screen === 'invite' ? (invite?.kind === 'reenroll' ? t('Nuova app di autenticazione') : t('Crea il tuo accesso')) : screen === 'recover' ? t('Reimposta la password') : t('Sessione scaduta')}</p>{/if}</div></div>
 
     {#if screen === 'loading'}
       <div class="bar"><i></i></div>
@@ -165,14 +159,13 @@
         <form onsubmit={(e) => { e.preventDefault(); setup1(); }}>
           <p class="hint">{t('Il codice di prima configurazione è nel file setup.txt della cartella dati del server. Con Docker: docker exec marea cat /data/setup.txt. Su Proxmox: pct exec <ID> -- cat /var/lib/marea/setup.txt.')}</p>
           <div class="field"><label for="st">{t('Codice di configurazione')}</label><input id="st" class="num" type="text" autocomplete="off" spellcheck="false" placeholder="XXXXXX-XXXXXX-XXXXXX-XXXXXX" bind:value={token} bind:this={first} /></div>
-          <div class="field"><label for="su">{t('Nome utente dell’amministratore')}</label><input id="su" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" bind:value={username} />
-            <span class="hint">{t('L’amministratore gestisce utenti e impostazioni e non vede i portafogli. Per il tuo portafoglio crei poi un utente a parte.')}</span></div>
+          <div class="field"><label for="su">{t('Nome utente dell’amministratore')}</label><input id="su" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" bind:value={username} /></div>
           <button class="btn primary wide" type="submit" disabled={busy || token.trim().length < 20 || username.trim().length < 3}>{busy ? t('Verifica in corso…') : t('Continua')}</button>
         </form>
       {:else if step === 2}
         <form onsubmit={(e) => { e.preventDefault(); setup2(); }}>
           <input type="text" autocomplete="username" value={username} hidden readonly />
-          <div class="field"><label for="sp">{t('Password')}</label><input id="sp" type="password" autocomplete="new-password" bind:value={pass} /><span class="hint">{t('Almeno 12 caratteri. Una frase di più parole è facile da ricordare e difficile da indovinare.')}</span></div>
+          <div class="field"><label for="sp">{t('Password')}</label><input id="sp" type="password" autocomplete="new-password" bind:value={pass} /><span class="hint">{t('Almeno 12 caratteri.')}</span></div>
           <div class="field"><label for="sp2">{t('Ripeti la password')}</label><input id="sp2" type="password" autocomplete="new-password" bind:value={pass2} /></div>
           <button class="btn primary wide" type="submit" disabled={busy || !pass || !pass2}>{t('Continua')}</button>
         </form>
@@ -191,11 +184,11 @@
         <div class="field"><label for="lc">{t('Codice dell’app di autenticazione')}</label><input id="lc" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123456" bind:value={code} /></div>
         <button class="btn primary wide" type="submit" disabled={busy || !username || !pass || code.replace(/\s/g, '').length !== 6}>{busy ? t('Verifica in corso…') : t('Accedi')}</button>
       </form>
-      {#if !reauth}<button class="lnk" onclick={() => { screen = 'recover'; error = ''; pass = ''; pass2 = ''; }}>{t('Password dimenticata? Usa il codice di recupero')}</button>{/if}
+      {#if !reauth}<button class="lnk" onclick={() => { screen = 'recover'; error = ''; pass = ''; pass2 = ''; }}>{t('Password dimenticata')}</button>{/if}
 
     {:else if screen === 'unlock'}
       <form onsubmit={(e) => { e.preventDefault(); unlock(); }}>
-        <p class="hint">{t('Bentornato, {u}. La sessione è ancora attiva: inserisci la password per aprire i dati.', { u: username })}</p>
+        <p class="who">{username}</p>
         <input type="text" autocomplete="username" value={username} hidden readonly />
         <div class="field"><label for="up">{t('Password')}</label><input id="up" type="password" autocomplete="current-password" bind:value={pass} bind:this={first} /></div>
         <button class="btn primary wide" type="submit" disabled={busy || !pass}>{busy ? t('Verifica in corso…') : t('Sblocca')}</button>
@@ -206,12 +199,12 @@
       {#if step === 1}
         <form onsubmit={(e) => { e.preventDefault(); invite1(); }}>
           {#if invite.kind === 'invite'}
-            <p class="hint">{t('Sei stato invitato come {u}. Scegli una password: cifra il tuo portafoglio nel browser e nessuno, nemmeno l’amministratore, può recuperarla.', { u: invite.username })}</p>
+            <p class="who">{invite.username}</p>
             <input type="text" autocomplete="username" value={invite.username} hidden readonly />
-            <div class="field"><label for="ip">{t('Password')}</label><input id="ip" type="password" autocomplete="new-password" bind:value={pass} bind:this={first} /><span class="hint">{t('Almeno 12 caratteri. Una frase di più parole è facile da ricordare e difficile da indovinare.')}</span></div>
+            <div class="field"><label for="ip">{t('Password')}</label><input id="ip" type="password" autocomplete="new-password" bind:value={pass} bind:this={first} /><span class="hint">{t('Almeno 12 caratteri.')}</span></div>
             <div class="field"><label for="ip2">{t('Ripeti la password')}</label><input id="ip2" type="password" autocomplete="new-password" bind:value={pass2} /></div>
           {:else}
-            <p class="hint">{t('L’amministratore ha azzerato la verifica in due passaggi di {u}. Inserisci la password per registrare una nuova app di autenticazione.', { u: invite.username })}</p>
+            <p class="who">{invite.username}</p>
             <input type="text" autocomplete="username" value={invite.username} hidden readonly />
             <div class="field"><label for="rp">{t('Password')}</label><input id="rp" type="password" autocomplete="current-password" bind:value={pass} bind:this={first} /></div>
           {/if}
@@ -224,7 +217,7 @@
         </form>
       {:else}
         <div class="rec">
-          <p>{t('Ecco il tuo codice di recupero. Serve se dimentichi la password: senza password e senza codice i dati non si possono recuperare. Viene mostrato una sola volta.')}</p>
+          <p>{t('Codice di recupero. Viene mostrato una sola volta.')}</p>
           <code class="num">{shownRecovery}</code>
           <div class="btns"><button class="btn sm" onclick={copyRecovery}><Icon name="file" size={14} />{t('Copia')}</button><button class="btn sm" onclick={downloadRecovery}><Icon name="download" size={14} />{t('Scarica .txt')}</button></div>
           <label class="check"><input type="checkbox" bind:checked={savedRecovery} /><span>{t('Ho salvato il codice in un posto sicuro')}</span></label>
@@ -241,7 +234,6 @@
         <div class="field"><label for="rn2">{t('Ripeti la password')}</label><input id="rn2" type="password" autocomplete="new-password" bind:value={pass2} /></div>
         <button class="btn primary wide" type="submit" disabled={busy || !username || recovery.length < 20 || code.replace(/\s/g, '').length !== 6 || !pass}>{busy ? t('Verifica in corso…') : t('Reimposta e accedi')}</button>
       </form>
-      <p class="hint">{t('Hai perso anche l’app di autenticazione? Chiedi all’amministratore di azzerarla: riceverai un link per registrarne una nuova.')}</p>
       <button class="lnk" onclick={() => { screen = 'login'; error = ''; }}>{t('Torna all’accesso')}</button>
     {/if}
 
@@ -255,6 +247,7 @@
   .box { width: min(440px, 100%); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 26px; display: grid; gap: 16px; box-shadow: var(--shadow); animation: rise 0.4s var(--ease); }
   .brand { display: flex; gap: 14px; align-items: center; }
   .brand h1 { font-size: 22px; }
+  .who { font-size: 15px; font-weight: 620; margin: 0; }
   .brand p { font-size: 13px; margin-top: 2px; }
   form { display: grid; gap: 12px; }
   .wide { width: 100%; justify-content: center; min-height: 44px; }
@@ -272,6 +265,5 @@
   .bar { width: 140px; height: 3px; background: var(--surface-3); border-radius: 99px; overflow: hidden; justify-self: center; }
   .bar i { display: block; width: 40%; height: 100%; background: var(--accent); border-radius: 99px; animation: slide 1.1s ease-in-out infinite; }
   @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
-  input { font-size: 16px; } /* niente zoom automatico su iPhone */
-  @media (max-width: 420px) { .box { padding: 20px 16px; } }
+  input { font-size: 16px; }  @media (max-width: 420px) { .box { padding: 20px 16px; } }
 </style>

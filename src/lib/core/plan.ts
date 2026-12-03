@@ -1,20 +1,19 @@
-// Simulatori: piano FIRE, PAC, obiettivo. Calcolo mensile, importi nominali; l'inflazione serve per i confronti in "euro di oggi".
 
 export interface FireInput {
-  age: number;              // età attuale
-  start: number;            // capitale già investito
-  startCost?: number;       // quanto di quel capitale sono versamenti (per stimare le tasse)
-  monthly: number;          // investimento mensile
-  monthlyGrowth: number;    // aumento annuo dell'investimento mensile, %
-  spend: number;            // spesa mensile desiderata, in euro di oggi
-  targetAge: number;        // età a cui vorresti smettere
-  income: { from: number; monthly: number }[]; // pensione, affitti… netti, in euro di oggi
-  oneOff: { age: number; amount: number }[];    // TFR, eredità…, nominali
-  returns: [number, number, number];            // pessimistico, medio, ottimistico (%)
-  inflation: number;        // %
-  tax: number;              // % sulle plusvalenze
-  withdrawal: number;       // % annuo prelevabile
-  horizon: number;          // età fino a cui simulare
+  age: number;
+  start: number;
+  startCost?: number;
+  monthly: number;
+  monthlyGrowth: number;
+  spend: number;
+  targetAge: number;
+  income: { from: number; monthly: number }[];
+  oneOff: { age: number; amount: number }[];
+  returns: [number, number, number];
+  inflation: number;
+  tax: number;
+  withdrawal: number;
+  horizon: number;
 }
 
 export interface YearRow { age: number; capital: number; contributed: number; needed: number; fire: boolean }
@@ -22,10 +21,6 @@ export interface Scenario { rate: number; fireAge: number | null; rows: YearRow[
 
 const otherIncomeAt = (inp: FireInput, age: number) => inp.income.filter((x) => age >= x.from).reduce((s, x) => s + x.monthly, 0);
 
-/**
- * Capitale che serve a quell'età: la spesa non coperta da pensione e altre entrate, rivalutata per l'inflazione,
- * divisa per il tasso di prelievo; lordizzata per le tasse sulla quota di guadagno dei prelievi.
- */
 export function neededAt(inp: FireInput, age: number, gainShare: number): number {
   const years = age - inp.age;
   const gap = Math.max(0, inp.spend - otherIncomeAt(inp, age)) * Math.pow(1 + inp.inflation / 100, years);
@@ -82,7 +77,6 @@ export function simulatePac(p: PacInput): PacRow[] {
   return rows;
 }
 
-/** Versamento mensile costante che porta al capitale obiettivo. */
 export function requiredMonthly(target: number, start: number, years: number, rate: number): number {
   const n = Math.round(years * 12);
   if (n <= 0) return Math.max(0, target - start);
@@ -92,7 +86,6 @@ export function requiredMonthly(target: number, start: number, years: number, ra
   return Math.max(0, (target - fvStart) / factor);
 }
 
-/** Rendimento annuo composto (money-weighted, XIRR) dei flussi: versamenti negativi, valore finale positivo. */
 export function xirr(flows: { d: string; v: number }[]): number | null {
   if (flows.length < 2) return null;
   const t0 = Date.parse(flows[0].d);

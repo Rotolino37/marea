@@ -1,4 +1,3 @@
-// Borse supportate: suffissi Yahoo, fuso orario, orari di negoziazione continua e festività.
 import type { MarketState } from './types';
 import { t, tk } from '../i18n/index.svelte';
 
@@ -10,7 +9,6 @@ export interface Exchange {
 const pad = (n: number) => String(n).padStart(2, '0');
 const iso = (y: number, m: number, d: number) => `${y}-${pad(m)}-${pad(d)}`;
 
-/** Domenica di Pasqua (algoritmo anonimo gregoriano). */
 export function easter(y: number): [number, number] {
   const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4;
   const f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30;
@@ -23,13 +21,11 @@ const shift = (y: number, m: number, d: number, days: number) => {
 };
 const goodFriday = (y: number) => { const [m, d] = easter(y); return shift(y, m, d, -2); };
 const easterMonday = (y: number) => { const [m, d] = easter(y); return shift(y, m, d, 1); };
-/** n-esimo giorno della settimana (0=dom) del mese; n=-1 ultimo. */
 const nth = (y: number, m: number, wd: number, n: number) => {
   if (n > 0) { const first = new Date(Date.UTC(y, m - 1, 1)).getUTCDay(); return iso(y, m, 1 + ((wd - first + 7) % 7) + (n - 1) * 7); }
   const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate(); const last = new Date(Date.UTC(y, m - 1, lastDay)).getUTCDay();
   return iso(y, m, lastDay - ((last - wd + 7) % 7));
 };
-/** Festivo USA che cade nel weekend: sabato → venerdì, domenica → lunedì. */
 const observed = (y: number, m: number, d: number) => {
   const wd = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
   return wd === 6 ? shift(y, m, d, -1) : wd === 0 ? shift(y, m, d, 1) : iso(y, m, d);
@@ -73,7 +69,6 @@ function localParts(now: Date, tz: string) {
 
 export interface SessionInfo { state: MarketState; label: string; detail: string }
 
-/** Stato della seduta di una borsa adesso, con testo pronto per l'interfaccia. */
 export function sessionState(ex: Exchange | null, now = new Date()): SessionInfo {
   if (!ex) return { state: 'unknown', label: t('Orari non disponibili'), detail: '' };
   const { date, time, wd } = localParts(now, ex.tz);

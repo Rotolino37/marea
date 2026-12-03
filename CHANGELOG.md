@@ -1,5 +1,21 @@
 # Changelog
 
+## [2026.12.1-beta.9] - 2026-12-03
+
+- News translation: headlines and previews in Marea's language with one click, and company profiles translated from the instrument card. The default engine runs on the device (Bergamot models, downloaded once, no text leaves the computer).
+- DeepL: API key in Settings, verified before saving, with the monthly usage shown. Once the key is valid you choose the engine: on device only, DeepL with on-device fallback, or DeepL only.
+- Customizable Overview:
+  - every card can be shown or hidden, moved, and placed in the left or right column or at full width;
+  - the column split can be dragged to any width;
+  - the chart has three heights;
+  - the Returns view is customizable too;
+  - "Reset" restores the original layout.
+- Markets:
+  - lists of trending stocks, most active, top gainers and top losers (up to 100 each), plus all followed stocks;
+  - analyst consensus loaded in batches (far fewer requests, no gaps from throttling);
+  - stocks no analyst covers are marked as such.
+- Cleaner sign-in screens.
+
 ## [2026.12.1-beta.8] - 2026-12-03
 
 - Instrument profile: click a stock, ETF or commodity (in Markets, Watchlist, search results, or "Profile and fundamentals" on the security page) to open a full profile with data from Yahoo Finance. It replaces the "Open on Yahoo Finance" button and includes:

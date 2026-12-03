@@ -12,7 +12,6 @@ export function num(v: number | null | undefined, d = 2, sign = false): string {
   return MINUS(f.format(v));
 }
 
-/** Importo nella valuta indicata, nel formato della lingua scelta (1.234,56 € · €1,234.56 · 1 234,56 €). */
 export function money(v: number | null | undefined, cur = 'EUR', d = 2, sign = false): string {
   if (v == null || !Number.isFinite(v)) return '–';
   if (cur === 'GBp' || cur === 'GBX') return num(v, d, sign) + ' p';
@@ -48,7 +47,6 @@ export const dateTimeIt = (epochS: number | null | undefined) =>
   epochS ? new Date(epochS * 1000).toLocaleString(loc(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
 export const localeName = () => loc();
 
-/** Numero compatto per gli assi: 12.500 → 12,5k */
 export function compact(v: number): string {
   if (privacy.on) return '•••';
   const a = Math.abs(v);
@@ -57,7 +55,6 @@ export function compact(v: number): string {
   return num(v, a < 10 ? 2 : a < 100 ? 1 : 0);
 }
 
-/** Capitalizzazione: 1,2 Bln / 845,3 Mld (in italiano), 1.2 T / 845.3 B (in inglese). */
 export function bigMoney(v: number | null | undefined): string {
   if (v == null || !Number.isFinite(v)) return '–';
   if (privacy.on) return '•••';

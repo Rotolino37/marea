@@ -1,4 +1,3 @@
-/** Confronto semver con prerelease: 2026.12.1-beta.1 < 2026.12.1-beta.2 < 2026.12.1. */
 export function compareVersions(a: string, b: string): number {
   const parse = (v: string) => {
     const [core, pre = ''] = v.replace(/^v/, '').split('+')[0].split(/-(.*)/s);

@@ -7,7 +7,6 @@
   let { result: r }: { result: PortfolioResult } = $props();
   const cur = $derived(app.displayCurrency);
   const D = (v: number) => app.disp(v);
-  // commissioni, bollo, Tobin tax, ritenute e imposte già pagate: quanto ti è costato finora investire
   const yearly = $derived(annualCosts(r));
   const costs = $derived(r.fees + Object.values(r.taxes).reduce((s, v) => s + v, 0));
   const extra = $derived.by(() => {

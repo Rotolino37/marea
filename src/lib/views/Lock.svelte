@@ -35,7 +35,6 @@
       const err = e as { code?: string; message?: string };
       if (err.code === 'credentials' || err.code === 'totp' || err.code === 'recovery') {
         fails++;
-        // attese crescenti dopo 3 tentativi sbagliati
         if (fails >= 3) waitUntil = Date.now() + Math.min(300, 2 ** (fails - 2)) * 1000;
       }
       if (err.code === 'credentials') { pass = ''; queueMicrotask(() => passEl?.focus()); }
@@ -52,7 +51,7 @@
 
 <main class="lock">
   <div class="box">
-    <div class="brand"><Logo size={44} /><div><h1>Marea</h1><p class="muted">{t('I tuoi dati sono cifrati. Accedi per aprirli.')}</p></div></div>
+    <div class="brand"><Logo size={44} /><h1>Marea</h1></div>
 
     {#if mode === 'password'}
       <form onsubmit={(e) => { e.preventDefault(); byPassword(); }}>
@@ -70,7 +69,7 @@
           {#if h.oidc}<button class="btn wide" onclick={byOidc} disabled={busy}><Icon name="link" size={16} />{t('Accedi con {x}', { x: new URL(h.oidc.issuer).host })}</button>{/if}
         </div>
       {/if}
-      <button class="lnk" onclick={() => { mode = 'recovery'; error = ''; }}>{t('Hai perso password o app di autenticazione? Usa il codice di recupero')}</button>
+      <button class="lnk" onclick={() => { mode = 'recovery'; error = ''; }}>{t('Usa il codice di recupero')}</button>
     {:else}
       <form onsubmit={(e) => { e.preventDefault(); byRecovery(); }}>
         <div class="field"><label for="lr">{t('Codice di recupero')}</label><input id="lr" type="text" class="num" placeholder="XXXXX-XXXXX-XXXXX-…" bind:value={recovery} /></div>
@@ -87,7 +86,6 @@
   .box { width: min(400px, calc(100vw - 32px)); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 28px; display: grid; gap: 16px; box-shadow: var(--shadow); animation: rise 0.4s var(--ease); }
   .brand { display: flex; gap: 14px; align-items: center; }
   .brand h1 { font-size: 22px; }
-  .brand p { font-size: 13px; margin-top: 2px; }
   form { display: grid; gap: 12px; }
   .wide { width: 100%; justify-content: center; min-height: 40px; }
   .or { display: flex; align-items: center; gap: 10px; color: var(--text-3); font-size: 12px; }

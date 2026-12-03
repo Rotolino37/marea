@@ -1,5 +1,4 @@
 <script lang="ts">
-  // Scheda di uno strumento (titoli, ETF, materie prime): grafico, statistiche chiave, analisti, eventi, composizione, profilo e avviso di prezzo.
   import { app } from '../stores/app.svelte';
   import { markets, ratingOf } from '../stores/markets.svelte';
   import { fetchDetail, type Detail } from '../market/detail';
@@ -14,6 +13,7 @@
   import Rating from '../ui/Rating.svelte';
   import Star from '../ui/Star.svelte';
   import Icon from '../ui/Icon.svelte';
+  import { translator } from '../translate/index.svelte';
 
   let open = $state(false);
   $effect(() => { open = !!markets.sheet; });
@@ -27,6 +27,16 @@
   let candles = $state<Candle[]>([]);
   let chartErr = $state('');
   let more = $state(false);
+  let summaryTr = $state<string | null>(null);
+  let trBusy = $state(false);
+  $effect(() => { void sym; summaryTr = null; });
+  async function translateSummary() {
+    if (!d?.profile.summary) return;
+    trBusy = true;
+    try { summaryTr = (await translator.translate([d.profile.summary], 'en'))[0]; }
+    catch (e) { app.toast(t((e as Error).message || String(e)), 'bad'); }
+    finally { trBusy = false; }
+  }
 
   const RANGES: [string, string, string, number][] = [
     ['1d', '5m', tk('1G'), 1], ['5d', '30m', tk('5G'), 5], ['1mo', '1d', '1M', 22], ['6mo', '1d', '6M', 126],
@@ -71,7 +81,6 @@
   const fr = (v: number | null, dd = 1) => (v == null ? '–' : pct(v * 100, dd, false));
   const frs = (v: number | null, dd = 1) => (v == null ? '–' : pct(v * 100, dd));
 
-  // posizione del prezzo nell'intervallo di 52 settimane
   const pos52 = $derived(d?.price != null && d.stats.low52 != null && d.stats.high52 != null && d.stats.high52 > d.stats.low52 ? Math.min(1, Math.max(0, (d.price - d.stats.low52) / (d.stats.high52 - d.stats.low52))) : null);
   const trendTot = $derived(d?.analyst.trend ? Object.values(d.analyst.trend).reduce((a, b) => a + b, 0) : 0);
   const tgt = $derived.by(() => {
@@ -86,7 +95,6 @@
   };
   const ACTION: Record<string, string> = { up: tk('alzato'), down: tk('abbassato'), main: tk('confermato'), init: tk('avviato'), reit: tk('ribadito') };
 
-  // ----- avviso di prezzo (notifiche dell'app desktop) -----
   type A = { symbol: string; op: 'above' | 'below'; price: number };
   const alerts = $derived.by<A[]>(() => { try { return (JSON.parse(app.settings.alerts || '[]') as A[]); } catch { return []; } });
   const mine = $derived(alerts.map((a, i) => ({ ...a, i })).filter((a) => a.symbol === sym));
@@ -254,8 +262,11 @@
               {#if d.profile.country}<span><span class="label">{t('Paese')}</span>{d.profile.country}</span>{/if}
               {#if d.profile.employees}<span><span class="label">{t('Dipendenti')}</span><span class="num">{num(d.profile.employees, 0)}</span></span>{/if}
             </div>
-            {#if d.profile.summary}<p class="sum" class:clamp={!more}>{d.profile.summary}</p>
-              {#if d.profile.summary.length > 360}<button class="lnk" onclick={() => (more = !more)}>{more ? t('Mostra meno') : t('Mostra tutto')}</button>{/if}{/if}
+            {#if d.profile.summary}<p class="sum" class:clamp={!more}>{summaryTr || d.profile.summary}</p>
+              <div class="lnks">
+                {#if d.profile.summary.length > 360}<button class="lnk" onclick={() => (more = !more)}>{more ? t('Mostra meno') : t('Mostra tutto')}</button>{/if}
+                {#if i18n.lang !== 'en'}<button class="lnk" onclick={() => (summaryTr ? (summaryTr = null) : translateSummary())} disabled={trBusy}>{trBusy ? t('Traduzione in corso…') : summaryTr ? t('Mostra l’originale') : t('Traduci')}</button>{/if}
+              </div>{/if}
           </section>
         {/if}
       {:else if busy}
@@ -318,6 +329,7 @@
   .prof > span { display: grid; gap: 1px; }
   .sum { font-size: 13.5px; line-height: 1.6; color: var(--text-2); margin: 0; }
   .sum.clamp { display: -webkit-box; -webkit-line-clamp: 4; line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+  .lnks { display: flex; gap: 16px; }
   .lnk { justify-self: start; border: 0; background: none; color: var(--accent); font-size: 13px; padding: 0; cursor: pointer; }
   .err { display: flex; gap: 8px; align-items: flex-start; color: var(--loss); font-size: 13px; margin: 0; }
   .src { font-size: 11.5px; margin: 0; }

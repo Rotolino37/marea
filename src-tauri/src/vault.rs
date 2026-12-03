@@ -1,8 +1,3 @@
-//! Archivio cifrato e accessi alternativi.
-//!
-//! La cifratura (AES-256-GCM, chiave dati avvolta dalla password con PBKDF2) avviene nell'app con
-//! WebCrypto: qui ci sono solo i file, la protezione di Windows (DPAPI) per Windows Hello e OIDC,
-//! la verifica di Windows Hello e il flusso OIDC con redirect locale.
 
 #[allow(unused_imports)]
 use base64::{engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD}, Engine};
@@ -33,7 +28,6 @@ fn raw_body(req: &tauri::ipc::Request) -> Result<Vec<u8>, String> {
     }
 }
 
-/// Se esiste l'archivio cifrato, un eventuale database in chiaro rimasto (eliminazione non riuscita) viene rimosso.
 #[tauri::command]
 pub fn vault_exists(app: AppHandle) -> Result<bool, String> {
     let d = dir(&app)?;
@@ -60,7 +54,6 @@ pub fn vault_write_header(app: AppHandle, header: String) -> Result<(), String> 
     write_atomic(&d.join(HEADER), header.as_bytes())
 }
 
-/// Dati cifrati (vettore di inizializzazione + testo cifrato), restituiti come ArrayBuffer.
 #[tauri::command]
 pub fn vault_read_data(app: AppHandle) -> Result<tauri::ipc::Response, String> {
     let b = fs::read(dir(&app)?.join(DATA)).map_err(|e| e.to_string())?;
@@ -76,7 +69,6 @@ pub fn vault_write_data(app: AppHandle, request: tauri::ipc::Request) -> Result<
     write_atomic(&d.join(DATA), &bytes)
 }
 
-/// Database in chiaro, per la migrazione verso l'archivio cifrato.
 #[tauri::command]
 pub fn plain_db_read(app: AppHandle) -> Result<tauri::ipc::Response, String> {
     let p = dir(&app)?.join(PLAIN);
@@ -95,7 +87,6 @@ pub fn plain_db_write(app: AppHandle, request: tauri::ipc::Request) -> Result<()
     write_atomic(&dir(&app)?.join(PLAIN), &bytes)
 }
 
-/// Sovrascrive e rimuove un file (per quanto possibile su SSD e file system moderni).
 fn shred(p: &PathBuf) {
     if let Ok(meta) = fs::metadata(p) {
         if let Ok(mut f) = fs::OpenOptions::new().write(true).open(p) {
@@ -112,7 +103,6 @@ fn shred(p: &PathBuf) {
     }
 }
 
-/// Dopo la cifratura: elimina il database in chiaro, i file di appoggio e (se richiesto) le copie in "backups".
 #[tauri::command]
 pub fn plain_db_remove(app: AppHandle, backups: bool) -> Result<u32, String> {
     let d = dir(&app)?;
@@ -139,8 +129,6 @@ pub fn vault_remove(app: AppHandle) -> Result<(), String> {
     for name in [HEADER, DATA] { let p = d.join(name); if p.exists() { fs::remove_file(p).map_err(|e| e.to_string())?; } }
     Ok(())
 }
-
-// ---------- protezione di Windows (DPAPI) e Windows Hello ----------
 
 #[cfg(windows)]
 mod win {
@@ -185,7 +173,6 @@ mod win {
             .unwrap_or(false)
     }
 
-    /// Chiede a Windows Hello (volto, impronta o PIN) di confermare l'identità, con la finestra di Marea come proprietaria.
     pub fn hello_verify(hwnd: isize, message: &str) -> Result<bool, String> {
         let msg = HSTRING::from(message);
         let res = unsafe {
@@ -213,7 +200,6 @@ pub async fn hello_available() -> bool {
     { false }
 }
 
-/// Verifica con Windows Hello e protegge la chiave dati con DPAPI. Restituisce il blob in base64.
 #[tauri::command]
 pub async fn hello_enroll(app: AppHandle, key: String, message: String) -> Result<String, String> {
     #[cfg(windows)]
@@ -229,7 +215,6 @@ pub async fn hello_enroll(app: AppHandle, key: String, message: String) -> Resul
     { let _ = (app, key, message); Err("Windows Hello è disponibile solo su Windows".into()) }
 }
 
-/// Sblocco con Windows Hello: la chiave esce solo se la verifica riesce.
 #[tauri::command]
 pub async fn hello_unlock(app: AppHandle, blob: String, message: String) -> Result<String, String> {
     #[cfg(windows)]
@@ -245,7 +230,6 @@ pub async fn hello_unlock(app: AppHandle, blob: String, message: String) -> Resu
     { let _ = (app, blob, message); Err("Windows Hello è disponibile solo su Windows".into()) }
 }
 
-/// Protegge la chiave per l'accesso OIDC (legata all'utente di Windows).
 #[tauri::command]
 pub fn dpapi_protect(key: String) -> Result<String, String> {
     #[cfg(windows)]
@@ -253,8 +237,6 @@ pub fn dpapi_protect(key: String) -> Result<String, String> {
     #[cfg(not(windows))]
     { let _ = key; Err("disponibile solo su Windows".into()) }
 }
-
-// ---------- OIDC: authorization code + PKCE con redirect su 127.0.0.1 ----------
 
 #[derive(serde::Deserialize)]
 pub struct OidcParams {
@@ -283,7 +265,6 @@ fn page(ok: bool) -> String {
     format!("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body)
 }
 
-/// Attende il redirect del provider sulla porta locale e restituisce il codice.
 fn wait_code(listener: std::net::TcpListener, state: &str) -> Result<String, String> {
     listener.set_nonblocking(false).map_err(|e| e.to_string())?;
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(300);
@@ -306,7 +287,6 @@ fn wait_code(listener: std::net::TcpListener, state: &str) -> Result<String, Str
     }
 }
 
-/// Accesso OIDC completo. Restituisce le informazioni del token di identità (sub, nome, email).
 #[tauri::command]
 pub async fn oidc_login(app: AppHandle, p: OidcParams) -> Result<Value, String> {
     let issuer = p.issuer.trim_end_matches('/').to_string();
@@ -348,7 +328,6 @@ pub async fn oidc_login(app: AppHandle, p: OidcParams) -> Result<Value, String> 
     let status = resp.status();
     let tok: Value = serde_json::from_slice(&resp.bytes().await.map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
     if !status.is_success() { return Err(format!("scambio del codice rifiutato: {}", tok["error_description"].as_str().or(tok["error"].as_str()).unwrap_or("errore"))); }
-    // token ricevuto direttamente dal token endpoint via TLS: la verifica TLS vale come verifica dell'emittente (OIDC Core 3.1.3.7)
     let idt = tok["id_token"].as_str().ok_or("id_token mancante")?;
     let payload = idt.split('.').nth(1).ok_or("id_token non valido")?;
     let claims: Value = serde_json::from_slice(&URL_SAFE_NO_PAD.decode(payload.trim_end_matches('=')).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
@@ -361,7 +340,6 @@ pub async fn oidc_login(app: AppHandle, p: OidcParams) -> Result<Value, String> 
     Ok(json!({ "sub": claims["sub"], "name": claims["name"], "preferred_username": claims["preferred_username"], "email": claims["email"] }))
 }
 
-/// Sblocco OIDC: la chiave protetta da Windows esce solo dopo un accesso riuscito con lo stesso utente.
 #[tauri::command]
 pub async fn oidc_unlock(app: AppHandle, p: OidcParams, sub: String, blob: String) -> Result<String, String> {
     let info = oidc_login(app, p).await?;

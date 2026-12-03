@@ -1,4 +1,3 @@
-// Yahoo Finance: storico OHLC, ultimo prezzo e ricerca per tutte le borse.
 import type { Candle } from '../core/types';
 import { getJson, NetError } from './http';
 import { t } from '../i18n/index.svelte';
