@@ -38,7 +38,7 @@ Your broker shows a balance. Marea shows the whole story: every deposit, every p
 - Rows that are pending or cancelled are left out until they are final.
 - When a group of rows is ambiguous (a card payment, an unknown transaction type), Marea asks you once and remembers your answer for the next import of that format.
 - Every import can be undone.
-- Securities are recognised automatically, even when the statement only has the bank's abbreviated name and no exchange. Marea expands the abbreviation, searches Yahoo Finance and Borsa Italiana's register, then checks every trade against that day's real low and high on each candidate listing, allowing for fees, settlement-date booking and currency conversion. Only a listing where your trades match is proposed, with "N of N trades match" next to it; when more than one fits, the alternatives are listed, and nothing is linked until you confirm.
+- Securities are recognised automatically, even when the statement only has the bank's abbreviated name and no exchange. Marea expands the abbreviation, searches Yahoo Finance, Borsa Italiana's register and justETF, requires the issuer and index in the name to match, then checks every trade against that day's real low and high on each candidate listing, allowing for fees, settlement-date booking and currency conversion. Only a listing where your trades match is proposed, with "N of N trades match" next to it; when more than one fits, the alternatives are listed, and nothing is linked until you confirm.
 
 **Prices from the right exchange**
 - Each holding is linked to a listing: XD9U on Borsa Italiana, VWCE on Xetra, AAPL on Nasdaq. You choose the exchange where you bought it; Marea suggests listings by ISIN or name.
@@ -183,7 +183,7 @@ Then follow the steps in the browser:
 4. **Invite your user.** In **Users → Invite a user**, enter your username and create the link. Open it on your phone (scan the QR code) or in another browser. Choose your password, register the authenticator app and save the recovery code.
 5. **Start using Marea.** Import your statements, from the phone or from a computer.
 
-Image tags: `ghcr.io/rotolino37/marea:latest` is the latest stable release, `:beta` also gets betas, and `:2026.12.1-beta.10` pins an exact version.
+Image tags: `ghcr.io/rotolino37/marea:latest` is the latest stable release, `:beta` also gets betas, and `:2026.12.1-beta.11` pins an exact version.
 
 ```bash
 docker compose pull && docker compose up -d                                     # update
@@ -285,7 +285,7 @@ The admin console's **Settings** tab sets the inactivity lock, the session lengt
 - Everything lives in one SQLite file: `%APPDATA%\io.github.rotolino37.marea\marea.db` on Windows. Settings → Data opens the folder, saves a copy anywhere you like and sets up automatic backups.
 - With encryption on, the folder holds `vault.json` (the data key, wrapped by your password with PBKDF2-SHA256 and by the recovery code) and `marea.db.enc` (AES-256-GCM). The unencrypted database and its old copies are overwritten and deleted when you turn encryption on.
 - Before any database schema change, Marea copies the file to the `backups` folder next to it.
-- The only network requests go to the price sources (Yahoo Finance, Borsa Italiana) for the symbols you hold, follow or open in Markets, to the news feeds of the publications listed in News, to GitHub to check for a new version, and, only if you use translation, to Mozilla's model storage (one-time download) or to DeepL with your own key. No analytics, no telemetry.
+- The only network requests go to the price sources (Yahoo Finance, Borsa Italiana) for the symbols you hold, follow or open in Markets, to the news feeds of the publications listed in News, to GitHub to check for a new version, and, only if you use translation, to Mozilla's model storage (one-time download) or to DeepL with your own key, and, while recognising imported securities, to Borsa Italiana and justETF. No analytics, no telemetry.
 - The AI connector, when you turn it on, writes `mcp-snapshot.json` next to the database (not available with encryption on, since it would be an unencrypted copy). The connector reads only that file and never writes. What the assistant then sends to its own model is up to the assistant you use.
 
 ## Development

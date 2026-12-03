@@ -1,5 +1,17 @@
 # Changelog
 
+## [2026.12.1-beta.11] - 2026-12-03
+
+- Instrument recognition is stricter: a match needs the prices and the name to agree.
+  - The issuer in the statement (Xtrackers, iShares, L&G, Vanguard…) must appear in the instrument's name, and the index or theme must be covered. A fund from another issuer, or one with a different index, is never proposed even when its prices happen to fit.
+  - Settlement dates are counted in business days, skipping weekends and market holidays, so a T+2 booking always points at the real trade day.
+  - Days with no trading on the exchange are ignored instead of counting as mismatches.
+  - Bank abbreviations are matched letter by letter as well (for example "DVCMSP" → Diversified Commodity Swap, "EM" → Emerging Markets).
+  - The same fund listed on several exchanges is treated as one instrument: Milan is preferred when your trades fit there, and the other listings no longer make the result uncertain.
+  - New source: justETF supplies each ETF's ticker on every exchange, used when Yahoo Finance does not carry the Milan listing. Borsa Italiana's register is searched for every unknown name.
+  - Price histories run up to today, so later splits are applied to old trades.
+- Recognition list: every row uses the same columns, with aligned arrows, status labels and buttons; alternatives sit in a compact menu next to "Confirm".
+
 ## [2026.12.1-beta.10] - 2026-12-03
 
 - New instrument recognition for imported statements:

@@ -42,6 +42,9 @@
           "url": "https://www.borsaitaliana.it/*"
         },
         {
+          "url": "https://www.justetf.com/*"
+        },
+        {
           "url": "https://api.github.com/repos/Rotolino37/marea/*"
         },
         {

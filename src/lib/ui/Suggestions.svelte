@@ -27,18 +27,21 @@
       {#each app.suggestions as s (s.alias)}
         {@const ex = exchangeOfSymbol(s.symbol)}
         <div class="row">
-          <div class="from"><span class="faint">{t('Nel tuo estratto conto')}</span><b>{s.alias}</b></div>
-          <Icon name="arrow" size={16} />
-          <div class="to"><b>{s.name}</b><span class="faint num">{s.symbol}{ex ? ` · ${t(ex.name)}` : ''}{s.isin ? ` · ${s.isin}` : ''}</span>
+          <div class="from"><span class="faint">{t('Nel tuo estratto conto')}</span><b title={s.alias}>{s.alias}</b></div>
+          <span class="arrow"><Icon name="arrow" size={16} /></span>
+          <div class="to"><b title={s.name}>{s.name}</b><span class="faint num" title={s.isin || ''}>{s.symbol}{ex ? ` · ${t(ex.name)}` : ''}{s.isin ? ` · ${s.isin}` : ''}</span></div>
+          <span class="state {s.confident ? 'ok' : 'warn'}" title={t('Scarto medio dal prezzo di mercato: {x}%', { x: num(s.avgDev * 100, 2) })}>
+            <Icon name={s.confident ? 'check' : 'alert'} size={13} />{s.confident ? t('Verificato · {a} su {b}', { a: s.matched, b: s.total }) : t('Da verificare · {a} su {b}', { a: s.matched, b: s.total })}
+          </span>
+          <div class="acts-row">
             {#if s.alternatives.length}
               <select class="alt" aria-label={t('Altri titoli compatibili con {x}', { x: s.alias })} value={s.symbol} onchange={(e) => app.chooseAlternative(s.alias, (e.currentTarget as HTMLSelectElement).value)}>
-                <option value={s.symbol}>{s.symbol}</option>
+                <option value={s.symbol}>{t('Alternative ({n})', { n: s.alternatives.length })}</option>
                 {#each s.alternatives as a (a.symbol)}<option value={a.symbol}>{a.symbol} · {a.name} · {a.matched}/{a.total}</option>{/each}
               </select>
-            {/if}
+            {:else}<span class="alt none" aria-hidden="true"></span>{/if}
+            <button class="btn sm" onclick={() => app.acceptSuggestions([s])}>{t('Conferma')}</button>
           </div>
-          <span class="tag {s.confident ? 'up' : 'warn'}" title={t('Scarto medio dal prezzo di mercato: {x}%', { x: num(s.avgDev * 100, 2) })}>{s.confident ? t('{a} operazioni su {b} coerenti', { a: s.matched, b: s.total }) : t('Da verificare · {a} su {b}', { a: s.matched, b: s.total })}</span>
-          <button class="btn sm" onclick={() => app.acceptSuggestions([s])}>{t('Conferma')}</button>
         </div>
       {/each}
       {#if ran && !app.recognizing && pending.length && !app.suggestions.length}
@@ -53,12 +56,25 @@
 <style>
   .sug { border-color: color-mix(in oklab, var(--accent) 45%, var(--line)); }
   .card-h p { margin-top: 4px; max-width: 70ch; }
-  .acts { display: flex; gap: 8px; }
-  .list { padding: 6px 20px 14px; }
-  .row { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.4fr) auto auto; gap: 14px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); color: var(--text-3); }
-  .row:last-child { border-bottom: 0; }
-  .from, .to { display: grid; min-width: 0; color: var(--text); }
-  .from span, .to span { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .acts { display: flex; gap: 8px; flex-shrink: 0; }
+  .list { padding: 4px 20px 12px; }
+  .row { display: grid; grid-template-columns: minmax(150px, 230px) 24px minmax(0, 1fr) 190px 236px; column-gap: 16px; align-items: center; min-height: 64px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .row:last-of-type { border-bottom: 0; }
+  .from, .to { display: grid; gap: 2px; min-width: 0; color: var(--text); }
+  .from b, .to b, .from span, .to span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .from span, .to span { font-size: 12px; }
+  .arrow { display: grid; place-items: center; color: var(--text-3); }
+  .state { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 99px; font-size: 12px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .state.ok { background: var(--gain-soft); color: var(--gain); }
+  .state.warn { background: var(--warn-soft); color: var(--warn); }
+  .acts-row { display: grid; grid-template-columns: 140px 84px; gap: 8px; align-items: center; justify-items: stretch; }
+  .alt { height: 32px; font-size: 12.5px; padding: 0 8px; min-width: 0; }
+  .alt.none { display: block; }
+  .acts-row .btn { justify-content: center; }
   .pad { padding: 8px 0; font-size: 13px; }
-  .alt { margin-top: 4px; max-width: 100%; font-size: 12px; padding: 3px 6px; }
+  @media (max-width: 980px) {
+    .row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'from state' 'to to' 'acts acts'; row-gap: 8px; }
+    .from { grid-area: from; } .to { grid-area: to; } .state { grid-area: state; } .acts-row { grid-area: acts; grid-template-columns: minmax(0, 1fr) 96px; }
+    .arrow { display: none; }
+  }
 </style>

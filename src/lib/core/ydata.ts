@@ -36,7 +36,7 @@ function bars(res: any, closesOnly: boolean): Hist {
     if (c == null || !(c > 0)) continue;
     const d = new Date(ts[i] * 1000 + off).toISOString().slice(0, 10);
     const h = closesOnly ? c : q.high?.[i] ?? c, l = closesOnly ? c : q.low?.[i] ?? c, o = closesOnly ? c : q.open?.[i] ?? c;
-    const bar = { d, o, h: Math.max(h, c, o), l: Math.min(l, c, o), c };
+    const bar = { d, o, h: Math.max(h, c, o), l: Math.min(l, c, o), c, v: closesOnly ? undefined : q.volume?.[i] ?? undefined };
     if (out.length && out[out.length - 1].d === d) out[out.length - 1] = bar; else out.push(bar);
   }
   const splits = Object.values<any>(res?.events?.splits || {})

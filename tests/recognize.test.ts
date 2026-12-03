@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { identify, type Hist, type Hit, type Net } from '../src/lib/core/identify';
-import { checkTrades, expandAlias, nameScore, pickBest, type Bar, type TradePoint } from '../src/lib/core/recognize';
+import { businessDaysBack, checkTrades, decide, expandAlias, nameFit, nameScore, type Bar, type Check, type TradePoint } from '../src/lib/core/recognize';
 import type { Tx } from '../src/lib/core/types';
 
 function series(start: string, n: number, p0: number, drift: number): Bar[] {
@@ -34,6 +34,18 @@ describe('nomi abbreviati delle banche', () => {
     expect(expandAlias('ETF MSCI GIAPPONE').queries[0]).toBe('MSCI Japan');
     expect(expandAlias('XTR MSCI EUR 1CC').queries[0]).toBe('Xtrackers MSCI Europe');
     expect(expandAlias('ISH MSCI EX-JAP USD').queries).toContain('iShares MSCI Pacific ex Japan');
+    expect(expandAlias('ISHS MSCI EM USD-AC').queries[0]).toBe('iShares MSCI Emerging Markets');
+  });
+  it('scarta nomi incoerenti anche se i prezzi tornano', () => {
+    const ai = expandAlias('L&G ARTIFI USD-ACC');
+    expect(nameFit(ai, 'Virtus Artificial Intelligence & Technology Opportunities Fund').issuerOk).toBe(false);
+    expect(nameFit(ai, 'L&G Artificial Intelligence UCITS ETF')).toMatchObject({ issuerOk: true, coverage: 1 });
+    const egb = expandAlias('XTR2 EGB 1CC');
+    expect(nameFit(egb, 'Xtrackers S&P 500 2x Leveraged Daily Swap UCITS ETF 1C').coverage).toBe(0);
+    expect(nameFit(egb, 'Xtrackers II Eurozone Government Bond UCITS ETF 1C EUR').coverage).toBe(1);
+    expect(nameFit(expandAlias('ISH DVCMSP T'), 'iShares Diversified Commodity Swap UCITS ETF').coverage).toBe(1);
+    expect(nameFit(expandAlias('ISHS MSCI EM USD-AC'), 'iShares MSCI EM UCITS ETF USD (Acc)').coverage).toBe(1);
+    expect(nameFit(expandAlias('ISH MSCI GLB USD-AC'), 'iShares MSCI World UCITS ETF').coverage).toBeLessThan(1);
   });
   it('premia il nome più specifico', () => {
     const e = expandAlias('XTRA USA USD-1C-AC');
@@ -45,6 +57,10 @@ describe('nomi abbreviati delle banche', () => {
 describe('confronto con lo storico', () => {
   const bars = series('2026-01-05', 120, 100, 0.03);
   const at = (i: number) => bars[i];
+  it('conta i giorni lavorativi saltando weekend e festività', () => {
+    expect(businessDaysBack('2025-08-04', 2)).toBe('2025-07-31');
+    expect(businessDaysBack('2026-04-07', 2)).toBe('2026-04-01');
+  });
   it('riconosce gli addebiti a valuta T+2 e le commissioni fisse', () => {
     const pts: TradePoint[] = [10, 30, 55, 80].map((i) => ({ date: at(i + 2).d, qty: 10, amount: at(i).c * 10 + 2.95, side: 'buy', fee: null, price: null }));
     const c = checkTrades(pts, bars);
@@ -56,11 +72,27 @@ describe('confronto con lo storico', () => {
     const other = bars.map((b) => ({ ...b, o: b.o * 1.06, h: b.h * 1.06, l: b.l * 1.06, c: b.c * 1.06 }));
     const pts: TradePoint[] = [10, 40, 70].map((i) => ({ date: at(i).d, qty: 10, amount: at(i).c * 10 + 5, side: 'buy', fee: null, price: null }));
     const good = checkTrades(pts, bars), bad = checkTrades(pts, other);
-    const r = pickBest([
-      { symbol: 'A.MI', name: 'A', check: bad, preferred: true, nameScore: 0.9 },
-      { symbol: 'B.MI', name: 'B', check: good, preferred: true, nameScore: 0.6 },
+    const fit = { coverage: 1, issuerOk: true, score: 1 };
+    const r = decide([
+      { symbol: 'A.MI', name: 'Alpha Fund', check: bad, tier: 0, fit },
+      { symbol: 'B.MI', name: 'Beta Fund', check: good, tier: 0, fit },
     ]);
     expect(r.best?.symbol).toBe('B.MI');
+  });
+  it('preferisce la borsa abituale per lo stesso fondo e non lo considera un rivale', () => {
+    const c: Check = { matched: 4, total: 4, missing: 0, avgDev: 0, shift: 2, feeFit: 1 };
+    const fit = { coverage: 1, issuerOk: true, score: 1 };
+    const r = decide([
+      { symbol: 'EUNJ.DE', name: 'iShares MSCI Pacific ex-Japan UCITS ETF USD (Dist)', check: { ...c, feeFit: 1 }, tier: 1, fit },
+      { symbol: 'SPXJ.MI', name: 'iShares MSCI Pacific ex-Japan UCITS ETF USD (Dist)', check: { ...c, feeFit: 0.33 }, tier: 0, fit },
+    ]);
+    expect(r.best?.symbol).toBe('SPXJ.MI');
+    expect(r.confident).toBe(true);
+  });
+  it('non propone un titolo con nome incoerente', () => {
+    const c: Check = { matched: 3, total: 3, missing: 0, avgDev: 0, shift: 0, feeFit: 1 };
+    const r = decide([{ symbol: 'AIO', name: 'Virtus Artificial Intelligence', check: c, tier: 2, fit: { coverage: 1, issuerOk: false, score: 0.2 } }]);
+    expect(r.best).toBeNull();
   });
   it('converte il cambio per i titoli quotati in dollari', () => {
     const pts: TradePoint[] = [12, 50, 90].map((i) => ({ date: at(i).d, qty: 2, amount: (at(i).c * 2) / 1.1 + 3, side: 'buy', fee: null, price: null }));
@@ -92,5 +124,53 @@ describe('identificazione completa', () => {
     const s = await identify(net, 'XTR MSCI EM MKT CL1', trades, { prefer: ['.MI'], acct: 'EUR', today: '2026-06-01' });
     expect(s?.symbol).toBe('XMME.MI');
     expect(s?.confident).toBe(true);
+  });
+});
+
+describe('esca con prezzi identici', () => {
+  const bars = series('2025-06-02', 120, 21, 0.03);
+  const mk = (s: string, name: string, currency = 'EUR'): [string, Hist] => [s, { bars, splits: [], currency, name }];
+  const H = Object.fromEntries([
+    mk('AIO', 'Virtus Artificial Intelligence & Technology Opportunities Fund'),
+    mk('DBPG.DE', 'Xtrackers S&P 500 2x Leveraged Daily Swap UCITS ETF 1C'),
+    mk('AIAI.MI', 'L&G Artificial Intelligence UCITS ETF'),
+  ]);
+  const hits: Hit[] = [
+    { symbol: 'AIO', name: 'Virtus Artificial Intelligence & Technology Opportunities Fund', exchange: 'NYQ', type: 'EQUITY', price: 21 },
+    { symbol: 'DBPG.DE', name: 'Xtrackers S&P 500 2x Leveraged', exchange: 'GER', type: 'ETF', price: 21 },
+    { symbol: 'AIAI.L', name: 'L&G Artificial Intelligence UCITS ETF', exchange: 'LSE', type: 'ETF', price: 24 },
+  ];
+  const net: Net = {
+    lookup: async () => ({ hits, total: hits.length }), search: async () => hits,
+    history: async (s, from, to) => { if (!H[s]) throw new Error('no data'); return { ...H[s], bars: H[s].bars.filter((b) => b.d >= from && b.d <= to) }; },
+    closes: async () => ({}),
+  };
+  const trades = (alias: string) => [20, 50, 80].map((i) => tx(bars[i + 2].d, 8, bars[i].c * 8 + 2.95, 'buy', alias));
+  it('sceglie il fondo con emittente e nome coerenti', async () => {
+    const s = await identify(net, 'L&G ARTIFI USD', trades('L&G ARTIFI USD'), { prefer: ['.MI'], acct: 'EUR', today: '2025-12-01' });
+    expect(s?.symbol).toBe('AIAI.MI');
+  });
+  it('non propone nulla se nessun nome è coerente', async () => {
+    const s = await identify(net, 'XTR2 EGB 2C', trades('XTR2 EGB 2C'), { prefer: ['.MI'], acct: 'EUR', today: '2025-12-01' });
+    expect(s).toBeNull();
+  });
+});
+
+describe('fonti esterne', () => {
+  it('legge ISIN, mercato e nome dalla ricerca di Borsa Italiana', async () => {
+    const { parseListed } = await import('../src/lib/market/recognize');
+    const html = '<a href="https://www.borsaitaliana.it/borsa/search/scheda.html?code=IE00B02KXH56&amp;mic=XAMS&amp;lang=it" title="Ishares Msci Japan Ucits Etf (dist)">x</a>'
+      + '<a href="https://www.borsaitaliana.it/borsa/search/scheda.html?code=IE00B02KXH56&amp;mic=ETFP&amp;lang=it" title="Ishares Msci Japan Ucits Etf Usd Dist">x</a>';
+    expect(parseListed(html)).toEqual([
+      { isin: 'IE00B02KXH56', mic: 'XAMS', name: 'Ishares Msci Japan Ucits Etf (dist)' },
+      { isin: 'IE00B02KXH56', mic: 'ETFP', name: 'Ishares Msci Japan Ucits Etf Usd Dist' },
+    ]);
+  });
+  it('legge i ticker di ogni borsa da justETF', async () => {
+    const { parseListings } = await import('../src/lib/market/recognize');
+    const row = (mic: string, cur: string, t: string) => `<tr data-testid="etf-trade-data-panel_row-${mic}"><td data-testid="etf-trade-data-panel_row-${mic}_listing">x</td><td data-testid="etf-trade-data-panel_row-${mic}_trade-currency">${cur}</td><td data-testid="etf-trade-data-panel_row-${mic}_ticker">${t}</td></tr>`;
+    expect(parseListings(row('xmil', 'EUR', 'ISAC') + row('xetr', 'EUR', 'IUSQ'))).toEqual([
+      { mic: 'xmil', ticker: 'ISAC', currency: 'EUR' }, { mic: 'xetr', ticker: 'IUSQ', currency: 'EUR' },
+    ]);
   });
 });

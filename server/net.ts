@@ -8,6 +8,7 @@ const PROXY_ALLOW: [string, RegExp][] = [
   ['query1.finance.yahoo.com', /^\//],
   ['query2.finance.yahoo.com', /^\//],
   ['www.borsaitaliana.it', /^\//],
+  ['www.justetf.com', /^\/[a-z]{2}\/etf-profile\.html$/],
   ['api.github.com', /^\/repos\/Rotolino37\/marea\//],
 ];
 
