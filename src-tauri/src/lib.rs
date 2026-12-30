@@ -1,3 +1,4 @@
+pub mod ai;
 pub mod mcp;
 pub mod vault;
 pub mod markets;
@@ -152,7 +153,8 @@ fn backup_to(app: AppHandle, dest: String, keep: u32) -> Result<String, String> 
     let mut stamps: Vec<String> = fs::read_dir(&out).map_err(|e| e.to_string())?.flatten()
         .filter_map(|e| e.file_name().to_str().map(|s| s.to_string()))
         .filter(|n| n.starts_with("marea-") && (n.ends_with(".db") || n.ends_with(".db.enc") || n.ends_with(".vault.json")))
-        .map(|n| n[6..21.min(n.len())].to_string())
+        .filter_map(|n| n.get(6..21).map(str::to_string))
+        .filter(|s| s.bytes().enumerate().all(|(i, b)| if i == 8 { b == b'-' } else { b.is_ascii_digit() }))
         .collect();
     stamps.sort();
     stamps.dedup();
@@ -180,7 +182,7 @@ pub fn run() {
             vault::vault_exists, vault::vault_header, vault::vault_write_header, vault::vault_read_data, vault::vault_write_data,
             vault::plain_db_read, vault::plain_db_write, vault::plain_db_remove, vault::vault_remove,
             vault::hello_available, vault::hello_enroll, vault::hello_unlock, vault::dpapi_protect, vault::oidc_login, vault::oidc_unlock,
-            markets::yahoo_summary, markets::yahoo_detail, markets::yahoo_get, markets::fetch_feeds])
+            markets::yahoo_summary, markets::yahoo_detail, markets::yahoo_get, markets::fetch_feeds, ai::ai_request, ai::ai_cancel])
         .run(tauri::generate_context!())
         .expect("errore durante l'avvio di Marea");
 }

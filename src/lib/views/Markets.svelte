@@ -97,15 +97,23 @@
   async function search() {
     if (query.trim().length < 2) { hits = []; return; }
     searching = true;
-    try { hits = (await searchSymbols(query.trim())).slice(0, 10); markets.loadQuotes(hits.map((h) => h.symbol)); } catch { hits = []; } finally { searching = false; }
+    const asked = query;
+    try { const found = (await searchSymbols(query.trim())).slice(0, 10); if (asked !== query) return; hits = found; markets.loadQuotes(hits.map((h) => h.symbol)); } catch { hits = []; } finally { searching = false; }
   }
+  let timer = 0;
+  function live() { clearTimeout(timer); if (query.trim().length < 2) { hits = []; return; } timer = window.setTimeout(search, 300); }
   const kindOf = (type: string) => (/FUTURE/i.test(type) ? 'commodity' : /ETF|FUND/i.test(type) ? 'fund' : 'stock') as 'stock' | 'commodity' | 'fund';
   const FILTERS: ['all' | RatingKey | 'news', string][] = [['all', tk('Tutti')], ['strong_buy', tk('Strong Buy')], ['buy', tk('Buy')], ['hold', tk('Hold')], ['sell', tk('Sell')], ['news', tk('Nelle notizie')]];
 </script>
 
 <header class="page">
-  <div><h1>{t('Mercati')}</h1><p class="muted">{t('Quotazioni e consenso degli analisti (dato di mercato, non consulenza).')}</p></div>
+  <h1>{t('Mercati')}</h1>
   <div class="row">
+    <div class="srch">
+      <Icon name="search" size={16} />
+      <input type="search" placeholder={t('Ticker, ISIN o nome')} aria-label={t('Cerca un titolo')} bind:value={query} onkeydown={(e) => e.key === 'Enter' && search()} oninput={live} />
+      {#if searching}<span class="spin ico"><Icon name="refresh" size={14} /></span>{/if}
+    </div>
     {#if markets.updated}<span class="faint small">{t('Aggiornato alle {x}', { x: timeIt(markets.updated / 1000) })}</span>{/if}
     <button class="icon-btn" onclick={refresh} aria-label={t('Aggiorna')} title={t('Aggiorna')}><span class="ico" class:spin={markets.busy}><Icon name="refresh" /></span></button>
   </div>
@@ -113,17 +121,10 @@
 
 <TickerTape symbols={tab === 'commodities' ? allComm : markets.trending.slice(0, 24)} />
 
-<div class="bar">
-  <div class="seg" role="group" aria-label={t('Sezione')}>
-    <button aria-pressed={tab === 'stocks'} onclick={() => setTab('stocks')}>{t('Titoli')}</button>
-    <button aria-pressed={tab === 'commodities'} onclick={() => setTab('commodities')}>{t('Materie prime')}</button>
-    <button aria-pressed={tab === 'sectors'} onclick={() => setTab('sectors')}>{t('Settori')}</button>
-  </div>
-  <div class="srch">
-    <Icon name="search" size={16} />
-    <input type="search" placeholder={t('Ticker o ISIN (AAPL, IT0003132476)…')} bind:value={query} onkeydown={(e) => e.key === 'Enter' && search()} oninput={() => { if (!query) hits = []; }} />
-    {#if searching}<span class="faint small">{t('Cerco…')}</span>{/if}
-  </div>
+<div class="tabs" role="tablist" aria-label={t('Sezione')}>
+  <button role="tab" aria-selected={tab === 'stocks'} onclick={() => setTab('stocks')}>{t('Titoli')}</button>
+  <button role="tab" aria-selected={tab === 'commodities'} onclick={() => setTab('commodities')}>{t('Materie prime')}</button>
+  <button role="tab" aria-selected={tab === 'sectors'} onclick={() => setTab('sectors')}>{t('Settori')}</button>
 </div>
 
 {#if hits.length}
@@ -137,18 +138,16 @@
 {/if}
 
 {#if tab === 'stocks'}
-  <div class="head2">
-    <h2>{t('Titoli')} <span class="live">LIVE</span></h2>
-    {#if sector}<button class="chip on" onclick={() => (sector = null)}>{t(SECTORS.find((s) => s.id === sector)!.name)} <Icon name="x" size={12} /></button>{/if}
-  </div>
   <div class="filters">
     <div class="seg">{#each LISTS as [k, l]}<button aria-pressed={list === k && !sector} onclick={() => setList(k)}>{t(l)}</button>{/each}</div>
+    {#if sector}<button class="chip on" onclick={() => (sector = null)}>{t(SECTORS.find((s) => s.id === sector)!.name)} <Icon name="x" size={12} /></button>{/if}
     <div class="chips">{#each FILTERS as [k, l]}<button class="chip" class:on={filter === k} onclick={() => (filter = k)}>{t(l)}</button>{/each}</div>
-    <span class="grow"></span>
+    <div class="right">
     <select bind:value={sort} aria-label={t('Ordina per')}>
       <option value="consensus">{t('Consenso')}</option><option value="change">{t('Variazione %')}</option><option value="cap">{t('Capitalizzazione')}</option><option value="name">{t('Nome')}</option>
     </select>
-    <div class="seg icons"><button aria-pressed={layout === 'rows'} onclick={() => { layout = 'rows'; app.saveSetting('mk_layout', 'rows'); }} aria-label={t('Elenco')}><Icon name="rows" size={15} /></button><button aria-pressed={layout === 'grid'} onclick={() => { layout = 'grid'; app.saveSetting('mk_layout', 'grid'); }} aria-label={t('Griglia')}><Icon name="grid" size={15} /></button></div>
+    <div class="seg icons"><button aria-pressed={layout === 'rows'} onclick={() => { layout = 'rows'; app.saveSetting('mk_layout', 'rows'); }} aria-label={t('Elenco')}><Icon name="rows" size={15} /></button><button aria-pressed={layout === 'grid'} onclick={() => { layout = 'grid'; app.saveSetting('mk_layout', 'grid'); }} aria-label={t('Griglia')}><Icon name="grid" size={16} /></button></div>
+    </div>
   </div>
   {#if markets.consensusBusy}<p class="faint small">{t('Carico il consenso degli analisti…')}</p>{/if}
 
@@ -185,7 +184,6 @@
   {/if}
 
 {:else if tab === 'commodities'}
-  <div class="head2"><h2>{t('Materie prime')} <span class="live">LIVE</span></h2><span class="faint small">{t('Contratti futures quotati negli Stati Uniti, in dollari.')}</span></div>
   <div class="filters">
     <div class="seg"><button aria-pressed={clist === 'all'} onclick={() => (clist = 'all')}>{t('Tutte')}</button><button aria-pressed={clist === 'mine'} onclick={() => (clist = 'mine')}>{t('La mia lista')}</button></div>
     <div class="chips"><button class="chip" class:on={group === 'all'} onclick={() => (group = 'all')}>{t('Tutti')}</button>{#each COMMODITY_GROUPS as [k, l]}<button class="chip" class:on={group === k} onclick={() => (group = k)}>{t(l)}</button>{/each}</div>
@@ -211,8 +209,6 @@
   {/if}
 
 {:else}
-  <div class="head2"><h2>{t('Azioni USA per settore')}</h2></div>
-  <p class="muted intro">{t('Le società seguite, raggruppate per attività. Scegli un settore per vedere i titoli e il consenso corrente degli analisti.')}</p>
   <div class="sectors">
     {#each sectorStats as s (s.id)}
       <button class="card sec" onclick={() => { sector = s.id; filter = 'all'; setTab('stocks'); }}>
@@ -225,36 +221,28 @@
 {/if}
 
 <style>
-  .page { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 16px; flex-wrap: wrap; }
-  .page p { margin-top: 4px; font-size: 13.5px; }
-  .row { display: flex; gap: 10px; align-items: center; }
+  .row { display: flex; gap: 12px; align-items: center; }
   .small { font-size: 12.5px; }
+  @media screen and (max-width: 560px) { .row { width: 100%; } .row > .small { display: none; } .srch { flex: 1; } }
   .ico { display: grid; place-items: center; }
   .spin { animation: spin 0.9s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
-  .bar { display: flex; gap: 12px; align-items: center; margin-bottom: 16px; flex-wrap: wrap; }
-  .srch { flex: 1; min-width: 260px; display: flex; gap: 10px; align-items: center; border: 1px solid var(--line-2); background: var(--surface); border-radius: var(--r); padding: 0 12px; min-height: 42px; color: var(--text-3); }
+  .tabs { margin-bottom: 16px; }
+  .srch { width: min(320px, 60vw); display: flex; gap: 8px; align-items: center; border: 1px solid var(--line-2); background: var(--surface); border-radius: var(--r-sm); padding: 0 12px; min-height: 36px; color: var(--text-3); }
   .srch:focus-within { border-color: var(--accent); }
-  .srch input { flex: 1; border: 0; background: transparent; min-height: 40px; padding: 0; outline: none; box-shadow: none; }
+  .srch input { flex: 1; border: 0; background: transparent; min-width: 0; min-height: 34px; padding: 0; outline: none; box-shadow: none; }
   .hits { padding: 6px 12px; margin-bottom: 16px; }
   .hit { display: grid; grid-template-columns: auto 90px minmax(0, 1fr) auto 120px 70px; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 13.5px; }
   .hit:last-child { border-bottom: 0; }
   .hit .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .hit .num { text-align: right; }
-  .head2 { display: flex; align-items: center; gap: 12px; margin: 4px 0 10px; flex-wrap: wrap; }
-  .head2 h2 { font-size: 20px; display: flex; align-items: center; gap: 10px; }
-  .live { font-size: 10.5px; font-weight: 700; letter-spacing: 0.06em; color: var(--gain); background: color-mix(in oklab, var(--gain-line) 14%, transparent); border-radius: 99px; padding: 2px 8px; }
-  .live::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--gain-line); margin-right: 6px; vertical-align: 1px; animation: pulse 2s ease-out infinite; }
-  @keyframes pulse { 50% { opacity: 0.35; } }
   .filters { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
   .chips { display: flex; gap: 6px; flex-wrap: wrap; }
-  .chip { border: 1px solid var(--line-2); background: var(--surface); color: var(--text-2); border-radius: var(--r-sm); min-height: 32px; padding: 0 12px; font-size: 13px; font-weight: 550; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+  .chip { border: 1px solid var(--line-2); background: var(--surface); color: var(--text-2); border-radius: var(--r-sm); min-height: 32px; padding: 0 12px; font-size: 13px; font-weight: 500; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
   .chip:hover { color: var(--text); }
-  .chip.on { background: var(--text); color: var(--bg); border-color: var(--text); }
-  .grow { flex: 1; }
+  .chip.on { background: var(--surface-3); color: var(--text); border-color: transparent; }
+  .grow { flex: 1; } .right { display: flex; gap: 8px; margin-left: auto; }
   .seg.icons button { padding: 0 8px; display: grid; place-items: center; }
-  .bar .seg { height: 42px; box-sizing: border-box; align-self: center; align-items: stretch; }
-  .bar .seg button { min-height: 0; padding: 0 14px; font-size: 13px; }
   .filters .seg, .filters .chip, .filters select { height: 36px; min-height: 36px; box-sizing: border-box; }
   .filters .seg { align-self: center; align-items: stretch; }
   .filters .seg button { min-height: 0; }
@@ -265,7 +253,7 @@
   .sc.click:focus-visible, .hit.click:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .mk .st { width: 36px; padding-right: 0; }
   .sub { display: block; font-size: 12px; color: var(--text-3); margin-top: 2px; }
-  .sub .tag { margin-left: 6px; }
+  .sub .tag { margin-left: 6px; } .sub.up { color: var(--gain); } .sub.down { color: var(--loss); }
   .n { text-align: right; }
   tr.click { cursor: pointer; }
   .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
@@ -273,11 +261,10 @@
   .sc .top, .sec .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
   .sc .top div { display: grid; }
   .pr { display: flex; justify-content: space-between; align-items: baseline; }
-  .intro { max-width: 80ch; margin-bottom: 14px; font-size: 14px; }
   .sectors { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 12px; }
   .sec { text-align: left; padding: 16px 18px; display: grid; gap: 8px; color: inherit; cursor: pointer; font: inherit; }
   .sec:hover { border-color: var(--line-2); background: var(--surface-2); }
   .sec p { color: var(--text-2); font-size: 13px; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-  .sec .foot { display: flex; justify-content: space-between; color: var(--text-2); font-weight: 600; }
+  .sec .foot { display: flex; justify-content: space-between; color: var(--text-2); font-weight: 500; }
   .empty-c { padding: 28px; text-align: center; }
 </style>

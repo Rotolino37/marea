@@ -106,7 +106,7 @@
   <ol class="steps">{#each STEPS as s, i}<li class:on={step === i + 1} class:done={step > i + 1}><b>{#if step > i + 1}<Icon name="check" size={12} />{:else}{i + 1}{/if}</b>{t(s)}</li>{/each}</ol>
 
   {#if step === 1}
-    <p class="hint">{t('Scegli su quali strumenti investire: quelli che hai già e, se vuoi, altri da cercare per ISIN o ticker.')}</p>
+
     <div class="list">
       {#each rows as x (x.key)}
         {@const ex = exchangeOfSymbol(x.symbol)}
@@ -231,7 +231,7 @@
   .in:focus-within { border-color: var(--accent); }
   .n { text-align: right; }
   .small { font-size: 12px; }
-  .big { font-size: 15px; font-weight: 650; }
+  .big { font-size: 15px; font-weight: 600; }
   tr.zero td { color: var(--text-3); }
   .lnk { border: 0; background: none; color: var(--accent); padding: 0; cursor: pointer; font-size: 12.5px; justify-self: start; }
   .sum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding: 12px 14px; background: var(--surface-2); border-radius: var(--r); }

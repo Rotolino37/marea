@@ -77,9 +77,9 @@
 </script>
 
 <header class="page">
-  <div><h1>{t('Pianifica')}</h1><p class="muted">{t('Simulazioni partite dal tuo portafoglio reale: valore attuale, versamenti medi e aliquota sono già compilati.')}</p></div>
-  <div class="seg" role="group" aria-label={t('Simulatore')}>
-    {#each TABS as [id, label]}<button aria-pressed={tab === id} onclick={() => setTab(id)}>{t(label)}{id === 'saved' && saved.length ? ` (${saved.length})` : ''}</button>{/each}
+  <h1>{t('Pianifica')}</h1>
+  <div class="tabs" role="tablist" aria-label={t('Simulatore')}>
+    {#each TABS as [id, label]}<button role="tab" aria-selected={tab === id} onclick={() => setTab(id)}>{t(label)}{id === 'saved' && saved.length ? ` (${saved.length})` : ''}</button>{/each}
   </div>
 </header>
 
@@ -289,11 +289,9 @@
 {/if}
 
 <style>
-  .page { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 20px; flex-wrap: wrap; }
-  .page p { margin-top: 4px; font-size: 13.5px; }
   .layout { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 18px; align-items: start; }
   .inputs { padding: 6px 18px 18px; display: grid; gap: 12px; position: sticky; top: 16px; }
-  .inputs h3 { font-size: 13px; font-weight: 650; margin: 12px 0 0; padding-top: 12px; border-top: 1px solid var(--line); }
+  .inputs h3 { font-size: 13px; font-weight: 600; margin: 12px 0 0; padding-top: 12px; border-top: 1px solid var(--line); }
   .inputs h3:first-child { border-top: 0; padding-top: 6px; }
   .f { display: grid; gap: 5px; min-width: 0; }
   .in { display: flex; align-items: center; border: 1px solid var(--line-2); border-radius: var(--r-sm); background: var(--surface); min-height: 36px; }
@@ -316,13 +314,13 @@
   .out { display: grid; gap: 18px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
   .result { padding: 20px; display: grid; gap: 18px; }
   .big { display: grid; gap: 4px; }
-  .big b { font-size: 34px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.1; }
+  .big b { font-size: 34px; font-weight: 600; letter-spacing: -0.03em; line-height: 1.1; }
   .kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
   .kpis div, .scen div { display: grid; gap: 3px; }
-  .kpis b { font-size: 19px; font-weight: 650; }
+  .kpis b { font-size: 19px; font-weight: 600; }
   @media screen and (max-width: 760px) { .kpis { grid-template-columns: minmax(0, 1fr); gap: 8px; } .kpis div { grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 10px; } .kpis b { font-size: 17px; text-align: right; } .scen { gap: 6px; } .scen div { padding: 8px; } .scen b { font-size: 16px; } }
   .scen { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-  .scen div { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .scen div { border: 1px solid var(--line); border-radius: var(--r); padding: 10px 12px; }
   .scen div.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
   .scen b { font-size: 18px; }
   .cmp { font-size: 13.5px; }

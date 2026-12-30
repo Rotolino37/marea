@@ -204,7 +204,7 @@
 </script>
 
 <header class="page">
-  <div><h1>{t("Importa movimenti")}</h1><p class="muted">{t("Excel o CSV di qualsiasi banca o broker. I movimenti già presenti vengono riconosciuti e saltati.")}</p></div>
+  <div><h1>{t("Importa movimenti")}</h1></div>
 </header>
 
 <ol class="steps">
@@ -241,7 +241,7 @@
 {:else if step === 2}
   <div class="stack">
     {#if format}<div class="banner ok"><Icon name="check" /><div><b>{t('Formato {x} riconosciuto.', { x: format.name })}</b> {format.note ? t(format.note) : ''}</div></div>
-    {:else}<div class="banner"><Icon name="info" /><div>{t("Formato non riconosciuto: ho associato le colonne per nome. Controlla i campi evidenziati.")}</div></div>{/if}
+    {:else}<div class="banner"><Icon name="info" /><div>{t("Formato non riconosciuto: controlla le colonne associate.")}</div></div>{/if}
 
     <section class="card hdrrow">
       <label for="hdr">{t("Riga delle intestazioni")}</label>
@@ -296,12 +296,12 @@
       {#if pending}<div><span>{t("Non contabilizzati")}</span><b class="num">{pending}</b></div>{/if}
       {#if built.skipped}<div><span>{t("Senza data o importo")}</span><b class="num">{built.skipped}</b></div>{/if}
     </div>
-    {#if pending}<div class="banner"><Icon name="info" /><div>{t('{n} movimenti risultano non ancora contabilizzati o annullati: li salto. Li importerai dal prossimo estratto, quando saranno definitivi.', { n: pending })}</div></div>{/if}
-    {#if !newRows.length}<div class="banner warn"><Icon name="info" /><div>{t("Nessun movimento nuovo: il database è già aggiornato con questo file.")}</div></div>{/if}
+    {#if pending}<div class="banner"><Icon name="info" /><div>{t('{n} movimenti non contabilizzati o annullati: esclusi.', { n: pending })}</div></div>{/if}
+    {#if !newRows.length}<div class="banner warn"><Icon name="info" /><div>{t("Nessun movimento nuovo in questo file.")}</div></div>{/if}
 
     {#if toConfirm.length}
       <section class="card attention">
-        <div class="card-h"><h2>{t("Da confermare")}</h2><span class="hint">{t("Non sono sicuro del tipo di questi movimenti: indicamelo e lo ricorderò per le prossime importazioni.")}</span></div>
+        <div class="card-h"><h2>{t("Da confermare")}</h2></div>
         <div class="groups">
           {#each toConfirm as g (g.key)}
             <div class="grp">
@@ -330,7 +330,7 @@
     {/if}
 
     <section class="card">
-      <div class="card-h"><h2>{t("Movimenti per tipo")}</h2><span class="hint">{t("Puoi cambiare il tipo di un gruppo: vale per tutte le sue righe.")}</span></div>
+      <div class="card-h"><h2>{t("Movimenti per tipo")}</h2></div>
       <div class="kinds">{#each Object.entries(kindCount) as [k, n]}<span class="tag">{t(KIND_LABEL[k as Kind])} · {n}</span>{/each}</div>
       <div class="groups">
         {#each groups.filter((g) => g.sure || confirmed.has(g.key)) as g (g.key)}
@@ -349,10 +349,10 @@
 
 {:else if step === 4}
   <div class="stack">
-    <p class="lead">{t('Ho cercato ogni titolo confrontando le tue operazioni con i prezzi di borsa di quei giorni. Controlla borsa, ticker e ISIN: puoi correggere tutto, anche prezzi e commissioni delle singole operazioni. Le celle gialle non coincidono con i dati di mercato, ma il tuo valore viene accettato.')}</p>
+
     <Titles {desk} {rows} onrecognize={recognize} />
     <div class="actions"><button class="btn" onclick={() => (step = 3)}><Icon name="back" size={15} />{t("Movimenti")}</button><span class="grow"></span>
-      {#if desk.busy}<span class="hint">{t('Puoi proseguire anche durante la ricerca.')}</span>{/if}
+      {#if desk.busy}{/if}
       <button class="btn primary" onclick={() => { step = 5; top(); }}>{t("Continua")}<Icon name="arrow" size={15} /></button></div>
   </div>
 
@@ -376,7 +376,7 @@
         {#if info.closing != null}
           <div class="rrow"><span>{t('Saldo finale indicato dalla banca')}{info.to ? ` · ${dateIt(info.to)}` : ''}</span><b class="num">{money(info.closing, 'EUR', 2)}</b></div>
           {#if diff != null && Math.abs(diff) < 0.01}
-            <div class="banner ok"><Icon name="check" /><div>{t('I conti tornano al centesimo.')}</div></div>
+            <div class="banner ok"><Icon name="check" /><div>{t('Coincide con il saldo della banca.')}</div></div>
           {:else if diff != null}
             <div class="banner warn"><Icon name="info" /><div>
               <b>{t('Differenza di {x}.', { x: money(diff, 'EUR', 2, true) })}</b> {t('Di solito è il saldo che il conto aveva prima del periodo esportato, oppure movimenti non presenti nel file.')}
@@ -398,7 +398,7 @@
     <div class="banner ok"><Icon name="check" /><div><b>{t('Importati {n} movimenti.', { n: result.added })}</b> {result.linked ? t('{n} titoli collegati.', { n: result.linked }) + ' ' : ''}{result.duplicates ? t('{n} erano già presenti.', { n: result.duplicates }) + ' ' : ''}{result.skippedPending ? t('{n} non contabilizzati saltati.', { n: result.skippedPending }) : ''}</div></div>
     {#if stillUnlinked.length}
       <section class="card">
-        <div class="card-h"><h2>{t("Titoli ancora da collegare")}</h2><span class="hint">{t("Servono per i prezzi: scegli titolo e borsa.")}</span></div>
+        <div class="card-h"><h2>{t("Titoli ancora da collegare")}</h2></div>
         <div class="groups">
           {#each stillUnlinked as a (a.alias)}
             <div class="grp"><div class="gtxt"><b>{a.alias}</b><span class="faint">{a.isin || t('ISIN non presente nel file')}{a.exchange ? ` · ${t('borsa')} ${a.exchange}` : ''}</span></div>
@@ -419,16 +419,15 @@
 </Dialog>
 
 <style>
-  .page { margin-bottom: 18px; } .page p { margin-top: 4px; font-size: 13.5px; }
   .steps { list-style: none; display: flex; gap: 18px; padding: 0; margin: 0 0 20px; flex-wrap: wrap; }
-  .steps li { display: flex; gap: 8px; align-items: center; font-size: 13.5px; color: var(--text-3); font-weight: 560; }
+  .steps li { display: flex; gap: 8px; align-items: center; font-size: 13.5px; color: var(--text-3); font-weight: 500; }
   .steps b { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; background: var(--surface-3); color: var(--text-2); }
   .steps li.on { color: var(--text); } .steps li.on b { background: var(--accent); color: var(--on-accent); }
   .steps li.done b { background: var(--gain-soft); color: var(--gain); }
   .drop { display: grid; justify-items: center; gap: 8px; padding: 56px 24px; border: 1.5px dashed var(--line-2); border-radius: var(--r-lg); background: var(--surface); text-align: center; cursor: pointer; transition: border-color 0.15s, background 0.15s; }
   .drop:hover, .drop.over { border-color: var(--accent); background: var(--accent-soft); }
   .drop:focus-within { box-shadow: var(--focus); }
-  .ico { width: 54px; height: 54px; border-radius: 14px; background: var(--accent-soft); color: var(--accent-2); display: grid; place-items: center; margin-bottom: 6px; }
+  .ico { color: var(--accent-2); display: grid; place-items: center; margin-bottom: 4px; }
   .formats { display: grid; gap: 8px; margin: 18px 0 22px; }
   .formats > div { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 12.5px; }
   .stack { display: grid; gap: 16px; }
@@ -438,7 +437,7 @@
   .stats { display: flex; gap: 12px; flex-wrap: wrap; }
   .stats > div { padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); min-width: 140px; display: grid; gap: 2px; }
   .stats span { font-size: 12.5px; color: var(--text-2); }
-  .stats b { font-size: 22px; font-weight: 650; letter-spacing: -0.02em; }
+  .stats b { font-size: 22px; font-weight: 600; letter-spacing: -0.02em; }
   .attention { border-color: color-mix(in oklab, var(--warn) 55%, var(--line)); }
   .groups { display: grid; padding: 8px 20px 16px; }
   .grp { display: grid; grid-template-columns: minmax(0, 1fr) 170px auto; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
@@ -450,7 +449,6 @@
   .grp select { min-height: 32px; font-size: 13px; }
   .kinds { display: flex; gap: 6px; flex-wrap: wrap; padding: 12px 20px 0; }
   .q { width: 90px; text-align: right; }
-  .lead { margin: 0; font-size: 13.5px; color: var(--text-2); max-width: 78ch; line-height: 1.5; }
   .hdrrow { display: flex; gap: 12px; align-items: center; padding: 12px 18px; }
   .hdrrow label { font-size: 13px; font-weight: 600; white-space: nowrap; }
   .hdrrow input { width: 76px; min-height: 34px; }
@@ -458,7 +456,7 @@
   .summary { padding: 14px 20px; display: grid; gap: 12px; }
   .sline { display: flex; gap: 8px 18px; align-items: center; flex-wrap: wrap; font-size: 13.5px; color: var(--text-2); }
   .sline .file { display: inline-flex; gap: 6px; align-items: center; color: var(--gain); }
-  .sline .file b { color: var(--text); font-weight: 650; }
+  .sline .file b { color: var(--text); font-weight: 600; }
   .link { border: 0; background: none; color: var(--accent); font-weight: 600; font-size: 13px; cursor: pointer; padding: 4px 0; }
   .link:hover { text-decoration: underline; text-underline-offset: 3px; }
   .acc { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
@@ -468,13 +466,13 @@
   .sum > div { display: grid; gap: 3px; padding: 16px 20px; border-right: 1px solid var(--line); min-width: 0; }
   .sum > div:last-child { border-right: 0; }
   .sum span { font-size: 12.5px; color: var(--text-2); }
-  .sum b { font-size: 24px; font-weight: 650; letter-spacing: -0.02em; }
+  .sum b { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; }
   .sum em { font-style: normal; font-size: 12px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 16px; }
   .warnc { color: color-mix(in oklab, var(--warn) 75%, var(--text)); }
   .recon { display: grid; gap: 10px; }
   .rrow { display: flex; justify-content: space-between; gap: 16px; font-size: 14px; padding: 4px 0; border-bottom: 1px solid var(--line); }
-  .rrow b { font-weight: 650; }
-  .chk { display: flex; gap: 8px; align-items: center; margin-top: 8px; font-size: 13px; font-weight: 560; }
+  .rrow b { font-weight: 600; }
+  .chk { display: flex; gap: 8px; align-items: center; margin-top: 8px; font-size: 13px; font-weight: 500; }
   .chk input { width: auto; min-height: 0; }
   @media (max-width: 820px) { .sum { grid-template-columns: 1fr 1fr; } .sum > div:nth-child(2) { border-right: 0; } .sum > div:nth-child(-n+2) { border-bottom: 1px solid var(--line); } }
 </style>

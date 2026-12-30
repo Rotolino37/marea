@@ -12,12 +12,12 @@
 </script>
 
 <div class="card-h"><div><h2>{t('Rendimenti')}</h2>
-  <p class="hint">{t('Time-weighted: quanto hanno reso i titoli, indipendentemente da quando hai versato. Money-weighted: il tuo rendimento effettivo, che tiene conto dei tempi dei versamenti. Reale: al netto di un’inflazione del {x}% annuo.', { x: inflation })}</p></div></div>
+</div></div>
 <div class="tbl-wrap"><table class="tbl" use:mtable>
   <thead><tr><th>{t('Anno')}</th><th class="n">{t('Time-weighted')}</th><th class="n">{t('Money-weighted')}</th><th class="n">{t('Reale')}</th></tr></thead>
   <tbody>
     {#each R.years as y (y.year)}
-      <tr><td>{y.year}{#if y.partial} <span class="faint small">{t('(parziale)')}</span>{/if}</td>
+      <tr><td>{y.year}{#if y.partial}<span class="faint small part">{t('parziale')}</span>{/if}</td>
         <td class="n num {tone(y.twr)}">{pct(y.twr, 2)}</td><td class="n num {tone(y.mwr)}">{pct(y.mwr, 2)}</td><td class="n num {tone(y.real)}">{pct(y.real, 2)}</td></tr>
     {/each}
   </tbody>
@@ -28,7 +28,7 @@
 </table></div>
 
 <style>
-  .card-h p { margin-top: 4px; max-width: 90ch; }
+  .part { margin-left: 8px; }
   .n { text-align: right; }
   .small { font-size: 12px; }
   .sub { display: block; font-size: 12px; color: var(--text-3); font-weight: 400; }

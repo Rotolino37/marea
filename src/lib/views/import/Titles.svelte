@@ -5,6 +5,7 @@
   import { parseNum } from '../../core/parse';
   import { searchHits } from '../../market/resolve';
   import type { ImportRow } from '../../core/types';
+  import Evidence from '../../ui/Evidence.svelte';
   import Icon from '../../ui/Icon.svelte';
   import type { TitleDesk, TitleRow } from './desk.svelte';
 
@@ -28,6 +29,7 @@
     if (st === 'none') {
       if (r.fxMissing) return { cls: 'mute', text: t('Cambio non disponibile') };
       if (r.symbol && r.note === 'nodata') return { cls: 'bad', text: t('Nessuno storico') };
+      if (r.note === 'badisin') return { cls: 'bad', text: t('ISIN non valido') };
       return { cls: 'bad', text: r.note === 'notfound' ? t('Non trovato') : t('Da collegare') };
     }
     const d = desk.details(r), ok = d.filter((x) => x.status === 'ok').length;
@@ -48,7 +50,7 @@
       </select>
       <button class="btn" disabled={!all || desk.busy} onclick={() => desk.setAll(all)}>{t('Applica')}</button>
     </div>
-    <span class="hint">{t('Puoi poi cambiarla titolo per titolo.')}</span>
+
   </div>
   <div class="fld">
     <label for="fee-all">{t('Commissione per operazione')}</label>
@@ -76,19 +78,20 @@
           <tr class:skip={r.skip} class:open={r.open}>
             <td class="ttl">
               <b title={r.alias}>{r.alias}</b>
-              <span class="faint" title={r.name}>{r.name || (r.idx.length === 1 ? t('1 operazione') : t('{n} operazioni', { n: r.idx.length }))}</span>
+              <input type="text" class="nm" value={r.name} disabled={r.skip} spellcheck="false" placeholder={t('Nome del titolo')} title={r.name} aria-label={t('Nome di {x}', { x: r.alias })} onchange={(e) => desk.setName(r, e.currentTarget.value)} />
+              {#if r.signals.length && !r.busy}<Evidence signals={r.signals} limit={5} />{/if}
             </td>
-            <td><select value={r.exId} disabled={r.skip || r.busy} aria-label={t('Borsa di {x}', { x: r.alias })} onchange={(e) => desk.setExchange(r, e.currentTarget.value)}>
+            <td><select value={r.exId} disabled={r.skip} class:lk={r.locks.exId} aria-label={t('Borsa di {x}', { x: r.alias })} onchange={(e) => desk.setExchange(r, e.currentTarget.value)}>
               <option value="">–</option>{#each EXCHANGES as e}<option value={e.id}>{t(e.short)}</option>{/each}
             </select></td>
-            <td><input type="text" class="mono" value={r.symbol} disabled={r.skip || r.busy} spellcheck="false" aria-label={t('Ticker di {x}', { x: r.alias })}
+            <td><input type="text" class="mono" class:lk={r.locks.symbol} value={r.symbol} disabled={r.skip} spellcheck="false" aria-label={t('Ticker di {x}', { x: r.alias })}
               onchange={(e) => desk.setTicker(r, e.currentTarget.value)} /></td>
-            <td><input type="text" class="mono" class:yel={desk.isinWarn(r)} value={r.isin} disabled={r.skip} spellcheck="false" maxlength="12" aria-label={t('ISIN di {x}', { x: r.alias })}
+            <td><input type="text" class="mono" class:lk={r.locks.isin} class:yel={desk.isinWarn(r) || r.note === 'badisin'} value={r.isin} disabled={r.skip} spellcheck="false" maxlength="12" aria-label={t('ISIN di {x}', { x: r.alias })}
               title={desk.isinWarn(r) ? t('La fonte indica {x}. Uso il tuo valore.', { x: r.ref.isin ?? '' }) : ''}
               onchange={(e) => desk.setIsin(r, e.currentTarget.value)} /></td>
-            <td class="n"><input type="text" inputmode="decimal" class="n" class:yel={desk.terWarn(r)} value={r.ter} disabled={r.skip} placeholder="–" aria-label={t('TER di {x}', { x: r.alias })}
+            <td class="n"><input type="text" inputmode="decimal" class="n" class:lk={r.locks.ter} class:yel={desk.terWarn(r)} value={r.ter} disabled={r.skip} placeholder="–" aria-label={t('TER di {x}', { x: r.alias })}
               title={desk.terWarn(r) ? t('Borsa Italiana indica {x}%. Uso il tuo valore.', { x: num(r.ref.ter ?? 0, 2) }) : ''}
-              onchange={(e) => (r.ter = e.currentTarget.value.trim())} /></td>
+              onchange={(e) => desk.setTer(r, e.currentTarget.value)} /></td>
             <td class="n num">{r.price != null ? money(r.price, r.currency || 'EUR', 2) : '–'}</td>
             <td><span class="pill {p.cls}">{p.text}</span></td>
             <td class="n"><button class="ic" aria-expanded={r.open} aria-label={t('Operazioni di {x}', { x: r.alias })} onclick={() => (r.open = !r.open)}><Icon name="down" size={16} /></button></td>
@@ -100,6 +103,7 @@
                 <div class="ptop">
                   {#if r.shift != null && r.hist}<span class="hint">{t('Confronto con i prezzi di borsa: {x}.', { x: shiftLabel(r.shift) })}</span>{/if}
                   <span class="grow"></span>
+                  {#if Object.values(r.locks).some(Boolean)}<button class="btn sm" onclick={() => desk.unlock(r)}><Icon name="reset" size={14} />{t('Automatico')}</button>{/if}
                   {#if r.alternatives.length}
                     <select aria-label={t('Alternative per {x}', { x: r.alias })} onchange={(e) => { if (e.currentTarget.value) desk.setTicker(r, e.currentTarget.value); }}>
                       <option value="">{t('Alternative ({n})', { n: r.alternatives.length })}</option>
@@ -166,6 +170,9 @@
 </section>
 
 <style>
+  .ttl .nm { min-height: 24px; padding: 0 6px; margin: 0 -6px; border-color: transparent; background: transparent; color: var(--text-2); font-size: 13px; width: calc(100% + 12px); text-overflow: ellipsis; }
+  .ttl .nm:hover { border-color: var(--line-2); } .ttl .nm:focus { border-color: var(--accent); background: var(--surface); }
+  .lk { border-color: var(--accent) !important; }
   .bar { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto; gap: 18px 28px; padding: 18px 20px; align-items: start; }
   .fld { display: grid; gap: 6px; min-width: 0; }
   .fld label { font-size: 13px; font-weight: 600; }
@@ -187,12 +194,11 @@
   .mono { font-family: var(--mono, ui-monospace, monospace); font-size: 12.5px; letter-spacing: 0.01em; text-transform: uppercase; }
   input.n { text-align: right; font-variant-numeric: tabular-nums; }
   .ttl { min-width: 0; }
-  .ttl b, .ttl span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ttl b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ttl b { font-weight: 600; text-transform: capitalize; }
-  .ttl span { font-size: 12px; margin-top: 1px; }
   .yel { background: color-mix(in oklab, var(--warn) 16%, var(--surface)) !important; border-color: color-mix(in oklab, var(--warn) 70%, var(--line-2)) !important; }
   .ed { font-weight: 600; }
-  .pill { display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: 13px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .pill { display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: var(--r); font-size: 12px; font-weight: 600; white-space: nowrap; }
   .pill.ok { background: var(--gain-soft); color: var(--gain); }
   .pill.warn { background: color-mix(in oklab, var(--warn) 18%, transparent); color: color-mix(in oklab, var(--warn) 75%, var(--text)); }
   .pill.bad { background: color-mix(in oklab, var(--loss) 12%, transparent); color: var(--loss); }

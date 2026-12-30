@@ -13,7 +13,7 @@ export const demoMode = () => !isLive();
 
 export type Period = '1G' | '5G' | '1M' | '3M' | '6M' | 'YTD' | '1A' | '3A' | '5A' | 'MAX';
 export type Interval = 'auto' | '5m' | '15m' | '1h' | '1d' | '1wk' | '1mo';
-export const PERIODS: Period[] = ['1G', '5G', '1M', '3M', '6M', 'YTD', '1A', '3A', '5A', 'MAX'];
+export const PERIODS: Period[] = [tk('1G'), tk('5G'), tk('1M'), tk('3M'), tk('6M'), tk('YTD'), tk('1A'), tk('3A'), tk('5A'), tk('MAX')] as Period[];
 const RANGE: Record<Period, string> = { '1G': '1d', '5G': '5d', '1M': '1mo', '3M': '3mo', '6M': '6mo', YTD: 'ytd', '1A': '1y', '3A': '3y', '5A': '5y', MAX: 'max' };
 const AUTO: Record<Period, Exclude<Interval, 'auto'>> = { '1G': '5m', '5G': '15m', '1M': '1h', '3M': '1d', '6M': '1d', YTD: '1d', '1A': '1d', '3A': '1wk', '5A': '1wk', MAX: '1mo' };
 export const INTERVAL_LABEL: Record<Interval, string> = { auto: tk('Automatico'), '5m': tk('5 minuti'), '15m': tk('15 minuti'), '1h': tk('1 ora'), '1d': tk('1 giorno'), '1wk': tk('1 settimana'), '1mo': tk('1 mese') };
@@ -112,7 +112,7 @@ function demoCandles(symbol: string, period: Period, iv: string): Candle[] {
   const d = demoDaily(symbol);
   const now = Date.now();
   const from: Record<string, number> = { '1M': 31, '3M': 92, '6M': 183, '1A': 366, '3A': 1096, '5A': 1827, MAX: 1e5 };
-  let cut = period === 'YTD' ? Date.UTC(new Date().getUTCFullYear(), 0, 1) : now - (from[period] ?? 366) * 864e5;
+  const cut = period === 'YTD' ? Date.UTC(new Date().getUTCFullYear(), 0, 1) : now - (from[period] ?? 366) * 864e5;
   const rows = d.filter((x) => x.t >= cut);
   if (iv === '1d') return rows;
   const out: Candle[] = [];
@@ -122,7 +122,6 @@ function demoCandles(symbol: string, period: Period, iv: string): Candle[] {
     if (last && keyOf(last.t) === keyOf(r.t)) { last.h = Math.max(last.h, r.h); last.l = Math.min(last.l, r.l); last.c = r.c; last.v += r.v; }
     else out.push({ ...r });
   }
-  void cut;
   return out;
 }
 

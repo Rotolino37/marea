@@ -20,6 +20,7 @@ export interface Config {
   publicUrl?: string;
   masterKeyFile?: string;
   maxVaultMb: number;
+  aiHosts: string[];
 }
 
 export function loadConfig(env = process.env): Config {
@@ -37,5 +38,6 @@ export function loadConfig(env = process.env): Config {
     publicUrl: env.MAREA_PUBLIC_URL ? env.MAREA_PUBLIC_URL.replace(/\/+$/, '') : undefined,
     masterKeyFile: env.MAREA_MASTER_KEY_FILE || undefined,
     maxVaultMb: Math.max(5, +(env.MAREA_MAX_VAULT_MB || 64)),
+    aiHosts: (env.MAREA_AI_HOSTS || '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean),
   };
 }

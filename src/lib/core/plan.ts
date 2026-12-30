@@ -60,13 +60,14 @@ export function simulateFire(inp: FireInput, rate: number): Scenario {
   return { rate, fireAge, rows, capitalAtFire, neededAtFire };
 }
 
-export interface PacInput { start: number; monthly: number; years: number; rate: number; growth: number; tax: number; inflation: number }
+export interface PacInput { start: number; startCost?: number; monthly: number; years: number; rate: number; growth: number; tax: number; inflation: number }
 export interface PacRow { year: number; capital: number; contributed: number; gain: number; net: number; real: number }
 
 export function simulatePac(p: PacInput): PacRow[] {
   const r = Math.pow(1 + p.rate / 100, 1 / 12) - 1;
-  let cap = p.start, cost = p.start, monthly = p.monthly;
-  const rows: PacRow[] = [{ year: 0, capital: cap, contributed: cost, gain: 0, net: cap, real: cap }];
+  let cap = p.start, cost = p.startCost ?? p.start, monthly = p.monthly;
+  const net0 = cap - Math.max(0, cap - cost) * (p.tax / 100);
+  const rows: PacRow[] = [{ year: 0, capital: cap, contributed: cost, gain: cap - cost, net: net0, real: net0 }];
   for (let y = 1; y <= p.years; y++) {
     for (let m = 0; m < 12; m++) { cap = cap * (1 + r) + monthly; cost += monthly; }
     monthly *= 1 + p.growth / 100;

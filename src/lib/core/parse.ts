@@ -38,10 +38,10 @@ export function parseNum(v: Cell, style: DecimalStyle = 'comma'): number | null 
     s = lc > ld ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
   } else if (lc >= 0) {
     const thousandsOnly = /^\d{1,3}(,\d{3})+$/.test(s);
-    s = style === 'dot' && thousandsOnly ? s.replace(/,/g, '') : s.replace(/\./g, '').replace(',', '.');
+    s = thousandsOnly && (style === 'dot' || lc !== s.indexOf(',')) ? s.replace(/,/g, '') : s.replace(/\./g, '').replace(',', '.');
   } else if (ld >= 0) {
     const thousandsOnly = /^\d{1,3}(\.\d{3})+$/.test(s);
-    if (style === 'comma' && thousandsOnly) s = s.replace(/\./g, '');
+    if (thousandsOnly && (style === 'comma' || ld !== s.indexOf('.'))) s = s.replace(/\./g, '');
   }
   const n = parseFloat(s);
   if (!Number.isFinite(n)) return null;
@@ -91,8 +91,15 @@ function monthIndex(name: string): number | null {
   return null;
 }
 
+export function parseTime(v: Cell): string | null {
+  if (v instanceof Date) return Number.isNaN(v.getTime()) ? null : v.toISOString().slice(11, 19);
+  if (typeof v === 'number') return v >= 0 && v < 1 ? new Date(Math.round(v * 864e5)).toISOString().slice(11, 19) : null;
+  const m = String(v ?? '').match(/(?:^|[T\s])([01]?\d|2[0-3])[:.](\d{2})(?:[:.](\d{2}))?/);
+  return m ? `${m[1].padStart(2, '0')}:${m[2]}:${m[3] ?? '00'}` : null;
+}
+
 function valid(y: number, mo: number, d: number): string | null {
-  if (mo < 1 || mo > 12 || d < 1 || d > 31 || y < 1970 || y > 2100) return null;
+  if (mo < 1 || mo > 12 || d < 1 || y < 1970 || y > 2100 || d > new Date(Date.UTC(y, mo, 0)).getUTCDate()) return null;
   return `${y}-${pad(mo)}-${pad(d)}`;
 }
 

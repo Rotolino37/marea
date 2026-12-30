@@ -143,7 +143,7 @@
   .body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 8px 20px 14px; }
   .viz { width: 100%; max-width: 360px; justify-self: center; }
   .viz svg { display: block; max-height: 230px; margin: 0 auto; }
-  .center .c1 { font: 680 26px var(--font); fill: var(--text); letter-spacing: -0.02em; }
+  .center .c1 { font: 600 26px var(--font); fill: var(--text); letter-spacing: -0.02em; }
   .center .c1.sm { font-size: 21px; }
   .c2 { font: 550 13px var(--font); fill: var(--text-3); }
   path { transition: stroke-width 0.15s, opacity 0.15s; cursor: default; }

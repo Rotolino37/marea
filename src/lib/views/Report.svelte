@@ -78,7 +78,7 @@
 </script>
 
 <header class="page noprint">
-  <div><h1>{t('Report')}</h1><p class="muted">{t('Scegli cosa includere, poi stampalo o salvalo in PDF.')}</p></div>
+  <div><h1>{t('Report')}</h1></div>
   <button class="btn primary" onclick={() => window.print()} disabled={!r.txs.length}><Icon name="print" size={16} />{t('Stampa o salva PDF')}</button>
 </header>
 
@@ -101,7 +101,7 @@
           <option value="all">{t('Tutti i conti')}</option>{#each app.accounts as a}<option value={String(a.id)}>{a.name}</option>{/each}
         </select></label>
     {/if}
-    <label class="tg"><input type="checkbox" bind:checked={o.hide} /><span><b>{t('Nascondi gli importi')}</b><span class="hint">{t('Solo percentuali: utile da condividere.')}</span></span></label>
+    <label class="tg"><input type="checkbox" bind:checked={o.hide} /><span><b>{t('Nascondi gli importi')}</b></span></label>
   </div>
 </section>
 
@@ -271,13 +271,11 @@
 {/if}
 
 <style>
-  .page { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 16px; flex-wrap: wrap; }
-  .page p { margin-top: 4px; font-size: 13.5px; }
   .pad { padding: 28px; }
   .filters { display: grid; gap: 16px; padding: 18px 20px; margin-bottom: 20px; max-width: 900px; margin-inline: auto; }
   .fs { display: grid; gap: 8px; }
   .chips { display: flex; gap: 6px; flex-wrap: wrap; }
-  .chip { display: inline-flex; gap: 5px; align-items: center; height: 30px; padding: 0 12px; border-radius: 15px; border: 1px solid var(--line-2); background: var(--surface); color: var(--text-2); font-size: 13px; font-weight: 560; cursor: pointer; }
+  .chip { display: inline-flex; gap: 5px; align-items: center; height: 30px; padding: 0 12px; border-radius: 15px; border: 1px solid var(--line-2); background: var(--surface); color: var(--text-2); font-size: 13px; font-weight: 500; cursor: pointer; }
   .chip[aria-pressed='true'] { background: var(--accent-soft); border-color: color-mix(in oklab, var(--accent) 45%, var(--line-2)); color: var(--accent-2); }
   .fr { display: flex; gap: 18px; align-items: flex-end; flex-wrap: wrap; }
   .f { display: grid; gap: 6px; } .f select { min-height: 34px; min-width: 180px; }
@@ -289,16 +287,15 @@
   .paper > * { min-width: 0; }
   .paper h2 { margin: 0 0 12px; font-size: 17px; letter-spacing: -0.01em; }
   .cover { display: grid; gap: 22px; padding-bottom: 22px; border-bottom: 1px solid var(--line); }
-  .brand { display: inline-flex; gap: 9px; align-items: center; font-weight: 700; font-size: 16px; }
+  .brand { display: inline-flex; gap: 9px; align-items: center; font-weight: 600; font-size: 16px; }
   .cover h1 { font-size: 30px; letter-spacing: -0.025em; margin: 0; }
   .cover p { margin: 6px 0 0; color: var(--text-2); font-size: 14px; }
   .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; }
   .kpis > div { display: grid; gap: 4px; padding: 16px 18px; background: var(--surface); min-width: 0; align-content: start; }
   .kpis span { font-size: 12.5px; color: var(--text-2); }
-  .kpis b { font-size: 24px; font-weight: 680; letter-spacing: -0.02em; }
+  .kpis b { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; }
   .kpis em { font-style: normal; font-size: 12px; color: var(--text-3); min-height: 15px; }
   .psum, .lead { margin: 12px 0 0; font-size: 13.5px; color: var(--text-2); line-height: 1.55; }
-  .lead { margin: 0 0 12px; }
   .rt { width: 100%; border-collapse: collapse; font-size: 13px; }
   .rt th { text-align: left; font-size: 11.5px; font-weight: 600; color: var(--text-3); padding: 8px 8px; border-bottom: 1px solid var(--line-2); }
   .rt td { padding: 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
@@ -314,7 +311,7 @@
   .fbar i { display: block; height: 100%; background: var(--accent); border-radius: 99px; }
   .goal { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
   .goal > div { display: grid; gap: 6px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--r); }
-  .goal span { font-size: 12.5px; color: var(--text-2); } .goal b { font-size: 20px; font-weight: 680; }
+  .goal span { font-size: 12.5px; color: var(--text-2); } .goal b { font-size: 20px; font-weight: 600; }
   .gb { display: block; height: 6px; border-radius: 99px; background: var(--surface-3); overflow: hidden; }
   .gb i { display: block; height: 100%; background: var(--accent); }
   .note { font-size: 12px; color: var(--text-3); margin: 10px 0 0; line-height: 1.5; }

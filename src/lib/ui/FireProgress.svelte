@@ -46,7 +46,7 @@
   .txt { display: grid; gap: 2px; font-size: 13.5px; }
   .txt b { font-size: 16px; }
   .bar { height: 8px; border-radius: 99px; background: var(--surface-3, var(--surface-2)); overflow: hidden; }
-  .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), var(--gain-line)); border-radius: 99px; transition: width 0.8s var(--ease); }
+  .bar i { display: block; height: 100%; background: var(--accent); border-radius: 99px; transition: width 0.8s var(--ease); }
   .small { font-size: 12.5px; text-align: right; }
   @media (max-width: 900px) { .fire { grid-template-columns: 1fr; } .small { text-align: left; } }
 </style>

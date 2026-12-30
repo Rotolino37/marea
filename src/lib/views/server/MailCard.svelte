@@ -59,7 +59,6 @@
 <style>
   .row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 14px; margin-top: 10px; }
   .field { display: grid; gap: 6px; } .field input, .field select { min-height: 36px; }
-  .btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
   .warnt { color: var(--loss); }
   @media (max-width: 560px) { .row { grid-template-columns: 1fr; } }
 </style>

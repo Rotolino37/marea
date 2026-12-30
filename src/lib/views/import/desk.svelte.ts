@@ -1,8 +1,11 @@
 import { checkTrades, tradeDetails, type TradeDetail, type TradePoint } from '../../core/recognize';
-import type { Alternative, Hist } from '../../core/identify';
+import { validIsin, type Signal } from '../../core/evidence';
+import type { Alternative, Hints, Hist, Suggestion } from '../../core/identify';
 import type { ImportRow, Tx } from '../../core/types';
 import { exchangeOfSymbol } from '../../core/markets';
-import { borsaFacts, exchangeById, exchangeIdOf, fxFor, probe, symbolFor, withSuffix, type Fx } from '../../market/resolve';
+import { borsaFacts, exchangeById, exchangeIdOf, factsOfSymbol, fxFor, probe, suffixFor, symbolFor, withSuffix, type Fx } from '../../market/resolve';
+
+export type Field = 'exId' | 'symbol' | 'isin' | 'name' | 'ter';
 
 export interface TradeEdit { fee?: number | null; price?: number | null }
 
@@ -11,12 +14,12 @@ export interface TitleRow {
   symbol: string; name: string; isin: string; exId: string; ter: string; type: string | null; currency: string | null; fund: string | null;
   ref: { isin: string | null; ter: number | null };
   hist: Hist | null; fx: Fx | null; fxMissing: boolean; price: number | null; shift: number | null; confident: boolean; alternatives: Alternative[];
-  open: boolean; log: string[];
+  open: boolean; log: string[]; locks: Partial<Record<Field, boolean>>; signals: Signal[]; confidence: number; seq: number;
 }
 
 const blank = (alias: string, idx: number[]): TitleRow => ({
   alias, idx, skip: false, busy: false, note: null, symbol: '', name: '', isin: '', exId: '', ter: '', type: null, currency: null, fund: null,
-  ref: { isin: null, ter: null }, hist: null, fx: null, fxMissing: false, price: null, shift: null, confident: false, alternatives: [], open: false, log: [],
+  ref: { isin: null, ter: null }, hist: null, fx: null, fxMissing: false, price: null, shift: null, confident: false, alternatives: [], open: false, log: [], locks: {}, signals: [], confidence: 0, seq: 0,
 });
 
 const toNum = (s: string) => { const v = parseFloat(s.replace(',', '.')); return Number.isFinite(v) ? v : null; };
@@ -29,6 +32,8 @@ export class TitleDesk {
   progress = $state<{ done: number; total: number } | null>(null);
   shift = $state<number | null>(null);
   source: () => ImportRow[] = () => [];
+  private tx: ((row: TitleRow) => Tx[]) | null = null;
+  private ctx: { prefer: string[]; acct: string } = { prefer: [], acct: 'EUR' };
 
   setup(rows: ImportRow[], idx: number[], linked: Set<string>) {
     this.source = () => rows;
@@ -86,8 +91,10 @@ export class TitleDesk {
 
   async load(row: TitleRow, symbol: string, keepName = false) {
     row.busy = true;
+    const seq = row.seq;
     try {
       const p = await probe(symbol, this.from(row));
+      if (row.seq !== seq) return;
       row.symbol = symbol;
       row.exId = exchangeIdOf(symbol);
       row.hist = p.hist; row.price = p.price; row.currency = p.currency;
@@ -106,57 +113,138 @@ export class TitleDesk {
         const f = await borsaFacts(row.isin);
         if (f) { row.ref.ter = f.ter ?? row.ref.ter; row.fund = row.fund ?? f.fund; if (!row.ter && f.ter != null) row.ter = String(f.ter); }
       }
-    } finally { row.busy = false; }
+    } finally { if (row.seq === seq) row.busy = false; }
+  }
+
+  private lock(row: TitleRow, f: Field, on: boolean) { row.locks = { ...row.locks, [f]: on }; row.note = null; return ++row.seq; }
+
+  unlock(row: TitleRow) {
+    row.seq++;
+    Object.assign(row, { ...blank(row.alias, row.idx), skip: row.skip, open: row.open, seq: row.seq });
+    return this.refine(row, row.seq);
   }
 
   async setExchange(row: TitleRow, exId: string) {
     const ex = exchangeById(exId);
-    if (!ex) return;
+    const seq = this.lock(row, 'exId', !!ex);
     row.exId = exId;
+    if (!ex) return;
+    row.locks = { ...row.locks, symbol: false };
     row.busy = true;
     const sym = await symbolFor(row.isin || row.ref.isin, row.symbol, ex);
+    if (row.seq !== seq) return;
     row.busy = false;
     if (sym) await this.load(row, sym, true);
+    await this.settle(row, seq);
   }
 
   async setTicker(row: TitleRow, raw: string) {
     const sym = withSuffix(raw, exchangeById(row.exId) || (row.symbol ? exchangeOfSymbol(row.symbol) : null));
-    if (!sym) { row.symbol = ''; row.hist = null; return; }
+    const seq = this.lock(row, 'symbol', !!sym);
+    if (!sym) { row.symbol = ''; row.hist = null; row.signals = []; return this.refine(row, seq); }
     row.alternatives = [];
-    await this.load(row, sym);
+    if (!row.locks.isin) { row.isin = ''; row.ref = { isin: null, ter: null }; }
+    if (!row.locks.ter) row.ter = '';
+    await this.load(row, sym, !!row.locks.name);
+    const f = row.seq === seq && !row.locks.isin ? await factsOfSymbol(sym).catch(() => null) : null;
+    if (f && row.seq === seq) {
+      row.isin = f.isin; row.ref = { isin: f.isin, ter: f.ter }; row.fund = f.fund;
+      if (!row.locks.ter && f.ter != null) row.ter = String(f.ter);
+      if (!row.name) row.name = f.name;
+    }
+    await this.judge(row, seq);
   }
 
   async setIsin(row: TitleRow, raw: string) {
     row.isin = raw.trim().toUpperCase();
-    if (!row.isin || this.isinWarn(row)) return;
+    const seq = this.lock(row, 'isin', !!row.isin);
+    if (!row.isin) return this.refine(row, seq);
+    if (!validIsin(row.isin)) { row.note = 'badisin'; return; }
     const ex = exchangeById(row.exId || 'MIL');
-    if (!ex) return;
-    const sym = await symbolFor(row.isin, row.symbol, ex);
-    if (sym && sym !== row.symbol) await this.load(row, sym, true);
+    if (ex && !row.locks.symbol) {
+      row.busy = true;
+      const sym = await symbolFor(row.isin, row.symbol, ex);
+      if (row.seq !== seq) return;
+      row.busy = false;
+      if (!row.locks.ter) row.ter = '';
+      if (sym && sym !== row.symbol) await this.load(row, sym, !!row.locks.name);
+    }
+    await this.settle(row, seq);
+  }
+
+  async setName(row: TitleRow, raw: string) {
+    row.name = raw.trim();
+    const seq = this.lock(row, 'name', !!row.name);
+    await this.refine(row, seq);
+  }
+
+  async setTer(row: TitleRow, raw: string) {
+    row.ter = raw.trim();
+    await this.settle(row, this.lock(row, 'ter', !!row.ter));
+  }
+
+  private hints(row: TitleRow): Hints {
+    const ex = row.locks.exId ? exchangeById(row.exId) : null;
+    return {
+      isin: row.locks.isin && validIsin(row.isin) ? row.isin : null, symbol: row.locks.symbol ? row.symbol : null, suffix: ex ? suffixFor(ex) : null,
+      name: row.locks.name ? row.name : null, ter: row.locks.ter ? toNum(row.ter) : null,
+    };
+  }
+
+  private async settle(row: TitleRow, seq: number) {
+    if (row.seq !== seq) return;
+    if (this.status(row) === 'ok') await this.judge(row, seq); else await this.refine(row, seq);
+  }
+
+  private async judge(row: TitleRow, seq: number) {
+    if (!this.tx || !row.symbol) return;
+    const { recognize } = await import('../../market/recognize');
+    const s = await recognize(row.alias, this.tx(row), { ...this.ctx, hints: { ...this.hints(row), symbol: row.symbol, isin: validIsin(row.isin) ? row.isin : null } }).catch(() => null);
+    if (s && row.seq === seq) { row.signals = s.signals; row.confidence = s.confidence; row.confident = s.confident; }
+  }
+
+  async refine(row: TitleRow, seq = ++row.seq) {
+    if (!this.tx || row.skip) return;
+    const { recognize } = await import('../../market/recognize');
+    row.busy = true; row.log = [];
+    const s = await recognize(row.alias, this.tx(row), { ...this.ctx, hints: this.hints(row), shifts: this.shift != null ? [this.shift] : undefined, log: (m) => { row.log.push(m); } }).catch(() => null);
+    if (row.seq !== seq) return;
+    if (s) await this.apply(row, s);
+    else { row.busy = false; row.signals = []; if (!row.hist) row.note = 'notfound'; }
+  }
+
+  private async apply(row: TitleRow, s: Suggestion) {
+    const k = row.locks;
+    if (!k.name) row.name = s.name;
+    if (!k.isin) row.isin = s.isin || '';
+    if (!k.ter) row.ter = s.ter != null ? String(s.ter) : '';
+    row.type = s.type; row.fund = s.fund; row.currency = s.currency;
+    row.ref = { isin: s.isin, ter: s.ter }; row.confident = s.confident; row.alternatives = s.alternatives; row.shift = s.shift; row.signals = s.signals; row.confidence = s.confidence;
+    if (s.confident && s.total >= 3 && this.shift == null) this.shift = s.shift;
+    await this.load(row, s.symbol, true);
   }
 
   async setAll(exId: string) {
-    for (const r of this.rows) if (!r.skip && r.exId !== exId) await this.setExchange(r, exId);
+    await Promise.all(this.rows.filter((r) => !r.skip && r.exId !== exId).map((r) => this.setExchange(r, exId)));
   }
 
   async recognize(tx: (row: TitleRow) => Tx[], ctx: { prefer: string[]; acct: string }) {
     if (this.busy) return;
     this.busy = true;
+    this.tx = tx; this.ctx = ctx;
     const { recognize } = await import('../../market/recognize');
     const todo = this.rows.filter((r) => !r.skip && !r.symbol);
     this.progress = { done: 0, total: todo.length };
     try {
       for (const row of todo) {
         row.busy = true; row.log = [];
+        const seq = row.seq;
         const log = (m: string) => { row.log.push(m); };
-        let s = await recognize(row.alias, tx(row), { ...ctx, shifts: this.shift != null ? [this.shift] : undefined, log }).catch(() => null);
-        if (!s && this.shift != null) s = await recognize(row.alias, tx(row), { ...ctx, log }).catch(() => null);
-        if (s) {
-          row.symbol = s.symbol; row.name = s.name; row.isin = s.isin || ''; row.type = s.type; row.fund = s.fund; row.currency = s.currency;
-          row.ref = { isin: s.isin, ter: null }; row.confident = s.confident; row.alternatives = s.alternatives; row.shift = s.shift;
-          if (s.confident && s.total >= 3 && this.shift == null) this.shift = s.shift;
-          await this.load(row, s.symbol, true);
-        } else { row.busy = false; row.note = 'notfound'; }
+        let s = await recognize(row.alias, tx(row), { ...ctx, hints: this.hints(row), shifts: this.shift != null ? [this.shift] : undefined, log }).catch(() => null);
+        if (!s && this.shift != null) s = await recognize(row.alias, tx(row), { ...ctx, hints: this.hints(row), log }).catch(() => null);
+        if (row.seq !== seq) { this.progress = { done: this.progress!.done + 1, total: todo.length }; continue; }
+        if (s) await this.apply(row, s);
+        else { row.busy = false; row.note = 'notfound'; }
         this.progress = { done: this.progress!.done + 1, total: todo.length };
       }
     } finally { this.busy = false; this.progress = null; }

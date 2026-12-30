@@ -34,7 +34,7 @@
   .card-h p { margin-top: 4px; }
   .grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 24px; padding: 14px 20px 18px; }
   .big { display: grid; gap: 4px; align-content: start; }
-  .big b { font-size: 26px; font-weight: 680; }
+  .big b { font-size: 26px; font-weight: 600; }
   .list > div { display: grid; grid-template-columns: minmax(0, 1fr) auto 150px; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13.5px; }
   .list > div:last-child { border-bottom: 0; }
   .list span:last-child { text-align: right; font-size: 12.5px; }

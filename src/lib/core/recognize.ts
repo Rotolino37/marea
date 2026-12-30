@@ -1,3 +1,4 @@
+import { posterior, type Signal } from './evidence';
 import { norm } from './parse';
 
 export interface Known { symbol: string; isin: string | null; name: string; fund: string | null }
@@ -174,7 +175,7 @@ export interface Check { matched: number; total: number; missing: number; avgDev
 
 export function maxFee(amount: number): number { return Math.min(30, Math.max(4.5, amount * 0.013)); }
 
-function priceRange(t: TradePoint): [number, number] {
+export function priceRange(t: TradePoint): [number, number] {
   if (t.price && t.price > 0) return [t.price * 0.998, t.price * 1.002];
   const g = t.amount / t.qty;
   if (t.fee != null && t.fee >= 0) {
@@ -272,23 +273,30 @@ export function passes(c: Check): boolean {
 
 const full = (c: Check) => c.missing === 0 && c.matched === c.total;
 
-export interface Scored { symbol: string; name: string; check: Check; tier: number; fit: NameFit }
+export interface Scored { symbol: string; name: string; check: Check; tier: number; fit: NameFit; signals?: Signal[]; logit?: number }
 
-export function decide(list: Scored[], gated = true): { best: Scored | null; confident: boolean; alternatives: Scored[] } {
-  const ok = list.filter((s) => passes(s.check) && (!gated || (s.fit.issuerOk && s.fit.coverage >= 0.5)));
-  if (!ok.length) return { best: null, confident: false, alternatives: [] };
+const sure = (s: Scored) => !!s.signals?.some((x) => x.key === 'isin' && x.state === 'ok');
+const contradicted = (s: Scored) => !!s.signals?.some((x) => x.state === 'bad' && (x.hard || ((x.key === 'policy' || x.key === 'ter' || x.key === 'hedge') && x.weight <= -3)));
+
+export interface Decision { best: Scored | null; confident: boolean; confidence: number; alternatives: Scored[] }
+
+export function decide(list: Scored[], gated = true): Decision {
+  const ok = list.filter((s) => passes(s.check) && !s.signals?.some((x) => x.hard) && (!gated || sure(s) || (s.fit.issuerOk && s.fit.coverage >= 0.5)));
+  if (!ok.length) return { best: null, confident: false, confidence: 0, alternatives: [] };
   const ratio = (s: Scored) => s.check.matched / Math.max(1, s.check.total - s.check.missing);
-  ok.sort((a, b) => ratio(b) - ratio(a) || +full(b.check) - +full(a.check) || b.fit.coverage - a.fit.coverage || a.tier - b.tier
+  ok.sort((a, b) => +sure(b) - +sure(a) || ratio(b) - ratio(a) || +contradicted(a) - +contradicted(b) || +full(b.check) - +full(a.check) || b.fit.coverage - a.fit.coverage || a.tier - b.tier
     || b.check.feeFit - a.check.feeFit || a.check.avgDev - b.check.avgDev || b.fit.score - a.fit.score);
   const top = ok[0];
-  const listings = ok.filter((s) => s === top || (ratio(s) === ratio(top) && sameFund(s.name, top.name)));
+  const listings = ok.filter((s) => s === top || (ratio(s) === ratio(top) && contradicted(s) === contradicted(top) && sameFund(s.name, top.name)));
   const best = listings.sort((a, b) => a.tier - b.tier || +full(b.check) - +full(a.check) || a.check.avgDev - b.check.avgDev)[0];
-  const rivals = ok.filter((s) => !sameFund(s.name, best.name) && ratio(s) >= ratio(best) && s.fit.coverage >= best.fit.coverage - 0.25);
+  const rivals = ok.filter((s) => !sameFund(s.name, best.name) && ratio(s) >= ratio(best) && s.fit.coverage >= best.fit.coverage - 0.25 && !(sure(best) && !sure(s)));
   const n = best.check.total - best.check.missing;
-  const confident = gated && full(best.check) && best.fit.issuerOk && best.fit.coverage >= 0.75 && (n >= 2 || best.fit.coverage >= 1) && !rivals.length;
+  const confidence = best.logit == null ? 0 : posterior(best.logit, ok.filter((s) => !listings.includes(s) && !sameFund(s.name, best.name)).map((s) => s.logit ?? 0));
+  const byName = full(best.check) && best.fit.issuerOk && best.fit.coverage >= 0.75 && (n >= 2 || best.fit.coverage >= 1);
+  const confident = !gated ? full(best.check) : (byName || sure(best)) && !contradicted(best) && !rivals.length && (best.logit == null || confidence >= 0.9);
   const seen = new Set([best.symbol]);
   const alternatives = ok.filter((s) => { if (seen.has(s.symbol)) return false; seen.add(s.symbol); return true; }).slice(0, 5);
-  return { best, confident, alternatives };
+  return { best, confident, confidence, alternatives };
 }
 
 export interface TradeDetail { status: 'ok' | 'bad' | 'missing'; day: string | null; low: number | null; high: number | null; close: number | null; lo: number; hi: number }

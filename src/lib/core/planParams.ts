@@ -29,7 +29,7 @@ export function avgMonthly(r: PortfolioResult): number {
 }
 
 export function moneyWeighted(r: PortfolioResult): number | null {
-  const flows = r.deposits.map((d) => ({ d: d.d, v: -d.amount }));
+  const flows = r.flows.map((d) => ({ d: d.d, v: -d.amount }));
   if (!flows.length || r.value <= 0) return null;
   flows.push({ d: today(), v: r.value });
   const x = xirr(flows);
@@ -46,7 +46,7 @@ export function planAll(p: PlanParams, r: PortfolioResult, taxRate: number) {
   const input = fireInput(p, r, taxRate);
   const scen = p.returns.map((x) => simulateFire(input, x));
   const need = scen[1].rows.find((x) => x.age === p.targetAge)?.needed ?? scen[1].rows[0].needed;
-  const pac = simulatePac({ start: input.start, monthly: input.monthly, years: p.pacYears, rate: p.pacRate, growth: p.growth, tax: taxRate, inflation: p.inflation });
+  const pac = simulatePac({ start: input.start, startCost: input.startCost, monthly: input.monthly, years: p.pacYears, rate: p.pacRate, growth: p.growth, tax: taxRate, inflation: p.inflation });
   const goal = p.returns.map((x) => requiredMonthly(p.goal, input.start, p.goalYears, x));
   return { input, scen, need, progress: Math.min(100, (r.value / need) * 100), pac, goal };
 }

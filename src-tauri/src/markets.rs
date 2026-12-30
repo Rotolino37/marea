@@ -130,6 +130,13 @@ fn urlencode(s: &str) -> String {
     }).collect()
 }
 
+fn feed_text(b: &[u8]) -> String {
+    if let Ok(s) = std::str::from_utf8(b) { return s.to_string(); }
+    let head = String::from_utf8_lossy(&b[..b.len().min(200)]).to_ascii_lowercase();
+    if head.contains("8859-1") || head.contains("windows-1252") { return b.iter().map(|c| *c as char).collect(); }
+    String::from_utf8_lossy(b).into_owned()
+}
+
 #[tauri::command]
 pub async fn fetch_feeds(urls: Vec<String>) -> Result<Vec<Value>, String> {
     let c = Client::builder().user_agent(UA).timeout(std::time::Duration::from_secs(12)).build().map_err(|e| e.to_string())?;
@@ -140,7 +147,7 @@ pub async fn fetch_feeds(urls: Vec<String>) -> Result<Vec<Value>, String> {
             if !u.starts_with("https://") { return json!({ "url": u, "error": "solo https" }); }
             match c.get(&u).header("Accept", "application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.5").send().await {
                 Ok(r) if r.status().is_success() => match r.bytes().await {
-                    Ok(b) if b.len() <= 2_000_000 => json!({ "url": u, "body": String::from_utf8_lossy(&b) }),
+                    Ok(b) if b.len() <= 2_000_000 => json!({ "url": u, "body": feed_text(&b) }),
                     Ok(_) => json!({ "url": u, "error": "feed troppo grande" }),
                     Err(e) => json!({ "url": u, "error": e.to_string() }),
                 },

@@ -7,12 +7,12 @@
 
   let { grid, hdr, headers, map = $bindable(), onchange }: { grid: Grid; hdr: number; headers: string[]; map: Mapping; onchange?: () => void } = $props();
 
-  const GROUPS: { title: string; hint: string; keys: FieldKey[]; extra?: FieldKey[] }[] = [
-    { title: tk('Quando'), hint: tk('La data dell’operazione è obbligatoria.'), keys: ['date', 'valuedate'], extra: ['time'] },
+  const GROUPS: { title: string; hint?: string; keys: FieldKey[]; extra?: FieldKey[] }[] = [
+    { title: tk('Quando'), keys: ['date', 'valuedate'], extra: ['time'] },
     { title: tk('Quanto'), hint: tk('Un importo con segno, oppure due colonne per entrate e uscite.'), keys: ['amount', 'credit', 'debit'], extra: ['currency'] },
-    { title: tk('Cosa'), hint: tk('La descrizione serve a riconoscere il tipo di movimento.'), keys: ['description', 'fulldesc'], extra: ['side', 'category', 'status', 'reference'] },
-    { title: tk('Titolo'), hint: tk('Se il file li ha, ISIN e quantità rendono il riconoscimento immediato.'), keys: ['security', 'isin', 'quantity', 'price'], extra: ['ticker', 'exchange'] },
-    { title: tk('Costi'), hint: tk('Commissioni e imposte, se la banca le separa dall’importo.'), keys: ['fee', 'tax'] },
+    { title: tk('Cosa'), keys: ['description', 'fulldesc'], extra: ['side', 'category', 'status', 'reference'] },
+    { title: tk('Titolo'), keys: ['security', 'isin', 'quantity', 'price'], extra: ['ticker', 'exchange'] },
+    { title: tk('Costi'), keys: ['fee', 'tax'] },
   ];
   const def = (k: FieldKey) => FIELDS.find((f) => f.key === k)!;
   let open = $state<Record<string, boolean>>({});
@@ -35,7 +35,7 @@
 <div class="groups">
   {#each GROUPS as g (g.title)}
     <section class="card grp">
-      <div class="gh"><h3>{t(g.title)}</h3><p class="hint">{t(g.hint)}</p></div>
+      <div class="gh"><h3>{t(g.title)}</h3>{#if g.hint}<p class="hint">{t(g.hint)}</p>{/if}</div>
       {#snippet row(k: FieldKey)}
         {@const f = def(k)}
         <div class="fr" class:miss={missing(k)}>
@@ -63,14 +63,14 @@
   .groups { columns: 3 320px; column-gap: 14px; }
   .grp { padding: 16px 18px; display: grid; gap: 4px; align-content: start; break-inside: avoid; margin-bottom: 14px; }
   .gh { margin-bottom: 6px; }
-  .gh h3 { font-size: 14px; font-weight: 650; margin: 0; }
+  .gh h3 { font-size: 14px; font-weight: 600; margin: 0; }
   .gh p { margin: 2px 0 0; }
   .fr { display: grid; grid-template-columns: 124px minmax(0, 1fr); column-gap: 12px; row-gap: 3px; align-items: center; padding: 5px 0; }
-  .fr label { font-size: 13px; color: var(--text-2); font-weight: 560; }
+  .fr label { font-size: 13px; color: var(--text-2); font-weight: 500; }
   .fr select { min-height: 34px; font-size: 13.5px; }
   .smp { grid-column: 2; font-size: 12px; color: var(--text-3); display: flex; gap: 5px; align-items: center; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .fr.miss select { border-color: color-mix(in oklab, var(--loss) 60%, var(--line-2)); }
   .fr.miss label { color: var(--loss); }
   .req { color: var(--loss); }
-  .more { justify-self: start; border: 0; background: none; color: var(--accent); font-size: 12.5px; font-weight: 560; display: inline-flex; gap: 4px; align-items: center; padding: 6px 0; cursor: pointer; }
+  .more { justify-self: start; border: 0; background: none; color: var(--accent); font-size: 12.5px; font-weight: 500; display: inline-flex; gap: 4px; align-items: center; padding: 6px 0; cursor: pointer; }
 </style>

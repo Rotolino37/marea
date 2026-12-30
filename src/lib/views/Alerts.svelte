@@ -29,7 +29,7 @@
 <section>
   <h3>{t('Avvisi')}</h3>
   <label class="check"><input type="checkbox" checked={on} disabled={!isTauri()} onchange={(e) => enable(e.currentTarget.checked)} />
-    <span><b>{t('Notifiche di Windows')}</b><span class="hint">{t('Mentre Marea è aperta: soglie di prezzo, forte variazione del giorno e promemoria del versamento. Al massimo una volta al giorno ciascuno.')}</span></span></label>
+    <span><b>{t('Notifiche di Windows')}</b></span></label>
   {#if on}
     <div class="row3">
       <div class="field"><label for="am">{t('Variazione del giorno oltre')}</label><span class="in"><input id="am" type="number" min="0" step="0.5" value={app.settings.alert_move || ''} placeholder="2" onchange={(e) => app.saveSetting('alert_move', e.currentTarget.value)} /><i>%</i></span></div>
@@ -51,12 +51,6 @@
 </section>
 
 <style>
-  section { display: grid; gap: 10px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
-  h3 { font-size: 13px; color: var(--text-2); }
-  .check { display: flex; gap: 10px; align-items: flex-start; }
-  .check input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--accent); }
-  .check span { display: grid; gap: 2px; }
-  .check b { font-weight: 580; }
   .row3 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: end; }
   .in { display: flex; align-items: center; border: 1px solid var(--line-2); border-radius: var(--r-sm); background: var(--surface); min-height: 36px; }
   .in input { border: 0; background: transparent; width: 100%; min-width: 0; outline: none; }

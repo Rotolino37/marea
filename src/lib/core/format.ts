@@ -8,7 +8,7 @@ const MINUS = (s: string) => s.replace(/-/g, '−');
 
 export function num(v: number | null | undefined, d = 2, sign = false): string {
   if (v == null || !Number.isFinite(v)) return '–';
-  const f = nf(`n|${loc()}|${d}|${sign}`, () => new Intl.NumberFormat(loc(), { minimumFractionDigits: d, maximumFractionDigits: d, signDisplay: sign ? 'exceptZero' : 'auto' }));
+  const f = nf(`n|${loc()}|${d}|${sign}`, () => new Intl.NumberFormat(loc(), { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: 'always', signDisplay: sign ? 'exceptZero' : 'auto' } as unknown as Intl.NumberFormatOptions));
   return MINUS(f.format(v));
 }
 
@@ -17,7 +17,7 @@ export function money(v: number | null | undefined, cur = 'EUR', d = 2, sign = f
   if (cur === 'GBp' || cur === 'GBX') return num(v, d, sign) + ' p';
   let c = (cur || 'EUR').toUpperCase();
   if (!/^[A-Z]{3}$/.test(c)) c = 'EUR';
-  const f = nf(`m|${loc()}|${c}|${d}|${sign}`, () => new Intl.NumberFormat(loc(), { style: 'currency', currency: c, currencyDisplay: 'narrowSymbol', minimumFractionDigits: d, maximumFractionDigits: d, signDisplay: sign ? 'exceptZero' : 'auto' }));
+  const f = nf(`m|${loc()}|${c}|${d}|${sign}`, () => new Intl.NumberFormat(loc(), { style: 'currency', currency: c, currencyDisplay: 'narrowSymbol', minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: 'always', signDisplay: sign ? 'exceptZero' : 'auto' } as unknown as Intl.NumberFormatOptions));
   if (privacy.on) return f.format(0).replace(/[+−-]/g, '').replace(/0(?:[.,]0+)?/, '••••');
   return MINUS(f.format(v));
 }
@@ -51,8 +51,8 @@ export function compact(v: number): string {
   if (privacy.on) return '•••';
   const a = Math.abs(v);
   if (a >= 1e6) return num(v / 1e6, a >= 1e7 ? 0 : 1) + ' M';
-  if (a >= 1e4) return num(v / 1e3, a >= 1e5 ? 0 : 1) + 'k';
-  return num(v, a < 10 ? 2 : a < 100 ? 1 : 0);
+  if (a >= 1e3) { const k = v / 1e3; return num(k, Math.abs(k - Math.round(k)) < 0.05 ? 0 : 1) + 'k'; }
+  return num(v, a === 0 || a >= 100 ? 0 : a < 10 ? 2 : 1);
 }
 
 export function bigMoney(v: number | null | undefined): string {

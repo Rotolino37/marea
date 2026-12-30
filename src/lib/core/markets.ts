@@ -1,5 +1,5 @@
 import type { MarketState } from './types';
-import { t, tk } from '../i18n/index.svelte';
+import { i18n, t, tk } from '../i18n/index.svelte';
 
 export interface Exchange {
   id: string; name: string; short: string; suffix: string; tz: string;
@@ -31,6 +31,16 @@ const observed = (y: number, m: number, d: number) => {
   return wd === 6 ? shift(y, m, d, -1) : wd === 0 ? shift(y, m, d, 1) : iso(y, m, d);
 };
 
+const substitute = (y: number, days: [number, number][]) => {
+  const out: string[] = [];
+  for (const [m, d] of days) {
+    let day = iso(y, m, d);
+    while ([0, 6].includes(new Date(day + 'T00:00:00Z').getUTCDay()) || out.includes(day)) day = shift(+day.slice(0, 4), +day.slice(5, 7), +day.slice(8, 10), 1);
+    out.push(day);
+  }
+  return out;
+};
+
 const euroCore = (y: number) => [iso(y, 1, 1), goodFriday(y), easterMonday(y), iso(y, 5, 1), iso(y, 12, 24), iso(y, 12, 25), iso(y, 12, 26), iso(y, 12, 31)];
 
 export const EXCHANGES: Exchange[] = [
@@ -38,7 +48,7 @@ export const EXCHANGES: Exchange[] = [
   { id: 'XETRA', name: 'Xetra', short: tk('Xetra'), suffix: '.DE', tz: 'Europe/Berlin', open: '09:00', close: '17:30', codes: ['XET', 'XETR', 'XETRA', 'GER', 'ETR'], holidays: euroCore },
   { id: 'FRA', name: 'Börse Frankfurt', short: tk('Francoforte'), suffix: '.F', tz: 'Europe/Berlin', open: '08:00', close: '22:00', codes: ['FRA', 'XFRA', 'FRANKFURT'], holidays: euroCore },
   { id: 'TDG', name: 'Tradegate', short: tk('Tradegate'), suffix: '.DE', tz: 'Europe/Berlin', open: '07:30', close: '22:00', codes: ['TDG', 'TGAT', 'TRADEGATE'], holidays: euroCore },
-  { id: 'LSE', name: 'London Stock Exchange', short: tk('Londra'), suffix: '.L', tz: 'Europe/London', open: '08:00', close: '16:30', codes: ['LSE', 'XLON', 'LON', 'LONDON'], holidays: (y) => [observed(y, 1, 1), goodFriday(y), easterMonday(y), nth(y, 5, 1, 1), nth(y, 5, 1, -1), nth(y, 8, 1, -1), iso(y, 12, 25), iso(y, 12, 26)] },
+  { id: 'LSE', name: 'London Stock Exchange', short: tk('Londra'), suffix: '.L', tz: 'Europe/London', open: '08:00', close: '16:30', codes: ['LSE', 'XLON', 'LON', 'LONDON'], holidays: (y) => [...substitute(y, [[1, 1]]), goodFriday(y), easterMonday(y), nth(y, 5, 1, 1), nth(y, 5, 1, -1), nth(y, 8, 1, -1), ...substitute(y, [[12, 25], [12, 26]])] },
   { id: 'EPA', name: tk('Euronext Parigi'), short: tk('Parigi'), suffix: '.PA', tz: 'Europe/Paris', open: '09:00', close: '17:30', codes: ['EPA', 'XPAR', 'PAR', 'PARIS'], holidays: (y) => [iso(y, 1, 1), goodFriday(y), easterMonday(y), iso(y, 5, 1), iso(y, 12, 25), iso(y, 12, 26)] },
   { id: 'EAM', name: 'Euronext Amsterdam', short: tk('Amsterdam'), suffix: '.AS', tz: 'Europe/Amsterdam', open: '09:00', close: '17:30', codes: ['EAM', 'XAMS', 'AMS', 'AMSTERDAM'], holidays: (y) => [iso(y, 1, 1), goodFriday(y), easterMonday(y), iso(y, 5, 1), iso(y, 12, 25), iso(y, 12, 26)] },
   { id: 'EBR', name: tk('Euronext Bruxelles'), short: tk('Bruxelles'), suffix: '.BR', tz: 'Europe/Brussels', open: '09:00', close: '17:30', codes: ['EBR', 'XBRU', 'BRU'], holidays: (y) => [iso(y, 1, 1), goodFriday(y), easterMonday(y), iso(y, 5, 1), iso(y, 12, 25), iso(y, 12, 26)] },
@@ -67,16 +77,30 @@ function localParts(now: Date, tz: string) {
   return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour === '24' ? '00' : p.hour}:${p.minute}`, wd: p.weekday as string };
 }
 
-export interface SessionInfo { state: MarketState; label: string; detail: string }
+export interface SessionInfo { state: MarketState; label: string; detail: string; progress: number | null }
+
+const isTrading = (ex: Exchange, d: string) => ![0, 6].includes(new Date(d + 'T00:00:00Z').getUTCDay()) && !ex.holidays(+d.slice(0, 4)).includes(d);
+export function nextTradingDay(ex: Exchange, after: string): string {
+  let d = after;
+  for (let k = 0; k < 15; k++) { d = shift(+d.slice(0, 4), +d.slice(5, 7), +d.slice(8, 10), 1); if (isTrading(ex, d)) return d; }
+  return d;
+}
+const minutes = (h: string) => +h.slice(0, 2) * 60 + +h.slice(3, 5);
 
 export function sessionState(ex: Exchange | null, now = new Date()): SessionInfo {
-  if (!ex) return { state: 'unknown', label: t('Orari non disponibili'), detail: '' };
+  if (!ex) return { state: 'unknown', label: t('Orari non disponibili'), detail: '', progress: null };
   const { date, time, wd } = localParts(now, ex.tz);
   const y = +date.slice(0, 4);
   const city = t(ex.short);
-  if (wd === 'Sat' || wd === 'Sun') return { state: 'closed', label: t('Mercato chiuso'), detail: t('Weekend · riapre lunedì alle {h}', { h: ex.open }) };
-  if (ex.holidays(y).includes(date)) return { state: 'holiday', label: t('Mercato chiuso'), detail: t('Giorno festivo per {x}', { x: t(ex.name) }) };
-  if (time < ex.open) return { state: 'pre', label: t('Apre alle {h}', { h: ex.open }), detail: t('Orari {a}–{b}, ora di {c}', { a: ex.open, b: ex.close, c: city }) };
-  if (time >= ex.close) return { state: 'post', label: t('Mercato chiuso'), detail: t('Ha chiuso alle {h} · riapre domani alle {o}', { h: ex.close, o: ex.open }) };
-  return { state: 'open', label: t('Mercato aperto'), detail: t('Chiude alle {h}, ora di {c}', { h: ex.close, c: city }) };
+  const reopen = () => {
+    const d = nextTradingDay(ex, date);
+    const day = d === shift(y, +date.slice(5, 7), +date.slice(8, 10), 1) ? t('domani') : new Intl.DateTimeFormat(i18n.locale, { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(d + 'T00:00:00Z'));
+    return t('riapre {d} alle {h}', { d: day, h: ex.open });
+  };
+  if (wd === 'Sat' || wd === 'Sun') return { state: 'closed', label: t('Mercato chiuso'), detail: reopen(), progress: null };
+  if (ex.holidays(y).includes(date)) return { state: 'holiday', label: t('Mercato chiuso'), detail: `${t('Giorno festivo per {x}', { x: t(ex.name) })} · ${reopen()}`, progress: null };
+  if (time < ex.open) return { state: 'pre', label: t('Apre alle {h}', { h: ex.open }), detail: t('Orari {a}–{b}, ora di {c}', { a: ex.open, b: ex.close, c: city }), progress: 0 };
+  if (time >= ex.close) return { state: 'post', label: t('Mercato chiuso'), detail: reopen(), progress: null };
+  return { state: 'open', label: t('Mercato aperto'), detail: t('Chiude alle {h}, ora di {c}', { h: ex.close, c: city }),
+    progress: (minutes(time) - minutes(ex.open)) / (minutes(ex.close) - minutes(ex.open)) };
 }

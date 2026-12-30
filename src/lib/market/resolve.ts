@@ -15,6 +15,7 @@ export const exchangeIdOf = (symbol: string) => exchangeOfSymbol(symbol)?.id ?? 
 
 export function withSuffix(ticker: string, ex: Exchange | null): string {
   const t = ticker.trim().toUpperCase();
+  if (ex?.id === 'US' && /^[A-Z]{1,5}\.[ABCK]$/.test(t)) return t.replace('.', '-');
   if (!t || t.includes('.') || /=X$|^\^/.test(t) || !ex) return t;
   return t + suffixFor(ex);
 }
@@ -45,6 +46,28 @@ export function borsaFacts(isin: string): Promise<Facts | null> {
       return c ? { code: c.code, fund: c.fund, ter: c.ter ?? null, name: rows[0].name } : { code: null, fund: null, ter: null, name: rows[0].name };
     })();
     factsCache.set(isin, p);
+  }
+  return p;
+}
+
+const symCache = new Map<string, Promise<{ isin: string; ter: number | null; fund: string | null; name: string } | null>>();
+export function factsOfSymbol(symbol: string): Promise<{ isin: string; ter: number | null; fund: string | null; name: string } | null> {
+  const base = symbol.split('.')[0];
+  if (!/\.MI$/.test(symbol) || !base) return Promise.resolve(null);
+  let p = symCache.get(symbol);
+  if (!p) {
+    p = (async () => {
+      const n = net();
+      if (!n.listed || !n.listedCode) return null;
+      const rows = (await n.listed(base).catch(() => [])).filter((r) => /^(ETFP|ETCP|MTAA|XMIL|MTA|EXM)$/.test(r.mic)).slice(0, 6);
+      for (const r of rows) {
+        const c = await n.listedCode(r).catch(() => null);
+        if (c?.code === base) return { isin: r.isin, ter: c.ter ?? null, fund: c.fund, name: r.name };
+      }
+      return null;
+    })();
+    symCache.set(symbol, p);
+    p.then((v) => { if (!v) symCache.delete(symbol); });
   }
   return p;
 }

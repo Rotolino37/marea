@@ -5,7 +5,7 @@
   const kindLabel = (ty: string) => (/azion|equity|stock/i.test(ty) ? t('Azione') : /etf/i.test(ty) ? 'ETF' : ty);
   import { t, tk } from '../i18n/index.svelte';
   import { app } from '../stores/app.svelte';
-  import { dateTimeIt, money, qty } from '../core/format';
+  import { dateTimeIt, money, qty, num } from '../core/format';
   import { exchangeOfSymbol } from '../core/markets';
   import { setTer, unlinkAlias, updateInstrument } from '../data/repo';
   import Icon from '../ui/Icon.svelte';
@@ -42,7 +42,7 @@
 </script>
 
 <header class="page">
-  <div><h1>{t("Strumenti")}</h1><p class="muted">{t("Ogni titolo del tuo estratto conto va collegato al simbolo della borsa dove l'hai comprato: da lì arrivano prezzi e grafici.")}</p></div>
+  <div><h1>{t("Strumenti")}</h1></div>
   <button class="btn primary" onclick={() => (manualOpen = true)}><Icon name="plus" size={15} />{t('Aggiungi operazione')}</button>
 </header>
 <ManualTrade bind:open={manualOpen} />
@@ -71,9 +71,9 @@
                 {:else if Math.abs(r.s.qty) < 1e-6}<span class="tag">{t("Posizione chiusa")}</span>
                 {:else}<span class="tag warn">{t("Da collegare")}</span>{/if}
               </td>
-              <td class="n">{#if r.inst}<input class="ter" type="number" min="0" max="5" step="0.01" aria-label={t('TER di {x}', { x: r.alias })}
-                  value={r.inst.ter ?? ''} placeholder={terOf(r.inst) != null ? String(terOf(r.inst)) : '–'}
-                  onchange={async (e) => { const v = e.currentTarget.value.trim(); await setTer(app.db!, r.inst!.id, v === '' ? null : +v.replace(',', '.')); await app.reload(); }} />{/if}</td>
+              <td class="n">{#if r.inst}<input class="ter num" type="text" inputmode="decimal" aria-label={t('TER di {x}', { x: r.alias })}
+                  value={r.inst.ter != null ? num(r.inst.ter, 2) : ''} placeholder={terOf(r.inst) != null ? num(terOf(r.inst), 2) : '–'}
+                  onchange={async (e) => { const v = parseFloat(e.currentTarget.value.replace(',', '.')); await setTer(app.db!, r.inst!.id, v >= 0 && v <= 10 ? v : null); await app.reload(); }} />{/if}</td>
               <td class="n">
                 <button class="btn sm" onclick={() => { target = { alias: r.alias, isin: r.s.isin }; linkOpen = true; }}>{r.inst ? t('Cambia') : t('Collega')}</button>
                 {#if r.inst}<button class="icon-btn" title={t("Scollega")} aria-label={t('Scollega {x}', { x: r.alias })} onclick={async () => { await unlinkAlias(app.db!, r.alias); await app.reload(); }}><Icon name="x" size={15} /></button>{/if}
@@ -103,7 +103,7 @@
           {/each}
         </tbody>
       </table></div>
-      <p class="hint foot">{t("Il prezzo manuale si usa solo quando nessuna fonte risponde. Per i titoli di Milano il prezzo arriva da Borsa Italiana (con l'ISIN) e, se non risponde, da Yahoo Finance.")}</p>
+
     </section>
   {/if}
 </div>
@@ -111,13 +111,12 @@
 <LinkDialog bind:open={linkOpen} alias={target.alias} isin={target.isin} exchangeCode={app.tx.find((t) => t.alias === target.alias && t.exchange)?.exchange ?? null} />
 
 <style>
-  .ter { width: 76px; text-align: right; min-height: 30px; }
-  .kind { margin-left: 8px; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 99px; background: var(--surface-2); border: 1px solid var(--line); color: var(--text-2); vertical-align: 1px; }
-  .page { margin-bottom: 20px; display: flex; gap: 16px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; } .page p { margin-top: 4px; font-size: 13.5px; max-width: 80ch; }
-  .stack { display: grid; gap: 18px; }
+  .ter { width: 76px; text-align: right; min-height: 32px; }
+  td.n > .btn, td.n > .icon-btn { vertical-align: middle; }
+  .kind { margin-left: 8px; font-size: 12px; color: var(--text-3); }
+  .stack { display: grid; gap: 16px; }
   .nm { font-weight: 600; }
   a.nm { color: inherit; }
   .man { width: 110px; text-align: right; min-height: 32px; }
   .err { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .foot { padding: 0 20px 16px; }
 </style>

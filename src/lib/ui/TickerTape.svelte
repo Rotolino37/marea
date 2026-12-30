@@ -25,7 +25,7 @@
   .tape:hover .track { animation-play-state: paused; }
   .seq { display: flex; }
   .it { display: inline-flex; gap: 8px; align-items: baseline; padding: 9px 18px; font-size: 13px; white-space: nowrap; border-right: 1px solid var(--line); }
-  .it b { font-weight: 650; }
+  .it b { font-weight: 600; }
   @keyframes run { to { transform: translateX(-50%); } }
   @media (prefers-reduced-motion: reduce) { .track { animation: none; } .tape { overflow-x: auto; } }
 </style>

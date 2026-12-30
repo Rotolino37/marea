@@ -9,8 +9,10 @@ import { loadConfig } from '../server/config';
 import { totpAt, setupToken } from '../server/crypto';
 import { privateAddress, proxyAllowed } from '../server/net';
 import { derive, newAccount, newKdf, openKey } from '../src/lib/core/accountcrypto';
+import { deltaOf, SseReader } from '../src/lib/assistant/providers';
 import { decryptData, encryptData } from '../src/lib/core/vaultcrypto';
 
+let ai: Server, aiHost = '', aiSeen: Record<string, unknown> = {};
 let dir: string, server: Server, base: string, store: Store, app: App;
 const jar = new Map<string, string>();
 
@@ -28,7 +30,19 @@ const code = (secret: string, offset = 0) => totpAt(secret, Math.floor(Date.now(
 
 beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'marea-srv-'));
-  const cfg = { ...loadConfig({ MAREA_DATA: dir, MAREA_TLS: 'off', MAREA_STATIC: join(dir, 'nope') } as NodeJS.ProcessEnv) };
+  ai = createServer((q, s) => {
+    let body = '';
+    q.on('data', (c) => (body += c)).on('end', () => {
+      aiSeen = { path: q.url, headers: q.headers, body };
+      if (q.url === '/v1/models') { s.writeHead(401, { 'Content-Type': 'application/json' }); s.end('{"error":{"message":"no"}}'); return; }
+      s.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      s.write('data: {"choices":[{"delta":{"content":"Ciao "}}]}\n\n');
+      setTimeout(() => s.end('data: {"choices":[{"delta":{"content":"Marco"}}]}\n\ndata: [DONE]\n\n'), 20);
+    });
+  });
+  await new Promise<void>((ok) => ai.listen(0, '127.0.0.1', ok));
+  aiHost = `localhost:${(ai.address() as { port: number }).port}`;
+  const cfg = { ...loadConfig({ MAREA_DATA: dir, MAREA_TLS: 'off', MAREA_AI_HOSTS: aiHost, MAREA_STATIC: join(dir, 'nope') } as NodeJS.ProcessEnv) };
   store = new Store(cfg.dataDir);
   store.init();
   app = new App(cfg, store);
@@ -38,7 +52,7 @@ beforeAll(async () => {
   await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
   base = `http://localhost:${(server.address() as { port: number }).port}`;
 });
-afterAll(() => server?.close());
+afterAll(() => { server?.close(); ai?.close(); });
 
 const setupCode = () => /Codice:\s*(\S+)/.exec(readFileSync(join(dir, 'setup.txt'), 'utf8'))![1];
 let recoveryCode = '', userDek: Uint8Array;
@@ -155,6 +169,19 @@ describe('server', () => {
     expect(proxyAllowed('https://api.github.com/repos/other/repo/releases')).toBeNull();
     expect(privateAddress('10.1.2.3') && privateAddress('192.168.1.5') && privateAddress('::1') && privateAddress('::ffff:127.0.0.1')).toBe(true);
     expect(privateAddress('8.8.8.8')).toBe(false);
+  });
+
+  it('assistente: solo servizi ammessi, risposta in streaming, stato e intestazioni', async () => {
+    expect((await call('/api/ai', { body: { url: 'https://evil.example/v1/chat/completions', method: 'POST', headers: {}, body: '{}' }, who: 'r' })).status).toBe(403);
+    expect((await call('/api/ai', { body: { url: 'http://api.openai.com/v1/models', method: 'GET', headers: {} }, who: 'r' })).status).toBe(403);
+    expect((await call('/api/ai', { body: { url: `http://${aiHost}/v1/models`, method: 'GET', headers: {} }, who: 'nessuno' })).status).toBe(401);
+    const denied = await call('/api/ai', { body: { url: `http://${aiHost}/v1/models`, method: 'GET', headers: {} }, who: 'r' });
+    expect([denied.status, denied.headers.get('x-upstream-status')]).toEqual([200, '401']);
+    const r = await call('/api/ai', { body: { url: `http://${aiHost}/v1/chat/completions`, method: 'POST', headers: { Authorization: 'Bearer k', Cookie: 'x=1' }, body: '{"model":"m"}' }, who: 'r' });
+    const sse = new SseReader();
+    expect(sse.push(new TextDecoder().decode(r.data as Uint8Array)).map((x) => deltaOf('openai', x)).join('')).toBe('Ciao Marco');
+    const seen = aiSeen.headers as Record<string, string>;
+    expect([seen.authorization, seen.cookie, aiSeen.body]).toEqual(['Bearer k', undefined, '{"model":"m"}']);
   });
 
   it('accesso in chiaro dalla rete rifiutato', async () => {

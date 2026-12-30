@@ -1,4 +1,5 @@
 import { taxSub } from './classify';
+import { tk } from '../i18n/index.svelte';
 import type { AliasLink, Instrument, Quote, Tx } from './types';
 
 export type Series = [string, number][];
@@ -29,6 +30,7 @@ export interface Position {
   trades: Tx[];
   first: string; last: string;
   marks: Series;
+  oversold?: boolean;
 }
 
 export interface SeriesPoint { d: string; t: number; value: number; invested: number; gain: number; holdings: number; traded: number }
@@ -45,6 +47,7 @@ export interface PortfolioResult {
   dayChange: number; dayPct: number;
   hasCashFlows: boolean;
   deposits: { d: string; amount: number }[];
+  flows: { d: string; amount: number }[];
 }
 
 export const dayMs = 864e5;
@@ -61,13 +64,21 @@ export function valueAt(series: Series | undefined, d: string): number | null {
 
 export const fxSymbol = (cur: string) => `EUR${cur === 'GBp' || cur === 'GBX' ? 'GBP' : cur}=X`;
 
-export function toEur(price: number, cur: string | null, md: MarketData, d: string | null): number {
+export function convertToEur(price: number, cur: string | null, md: MarketData, d: string | null): number | null {
   if (!cur || cur === 'EUR') return price;
   let p = price;
   if (cur === 'GBp' || cur === 'GBX') p = p / 100;
   const sym = fxSymbol(cur);
   const fx = d == null ? md.quotes[sym]?.price ?? valueAt(md.history[sym], '9999') : valueAt(md.history[sym], d) ?? md.quotes[sym]?.price;
-  return fx ? p / fx : p;
+  return fx ? p / fx : null;
+}
+
+export const toEur = (price: number, cur: string | null, md: MarketData, d: string | null): number => convertToEur(price, cur, md, d) ?? 0;
+
+export function splitFactor(splits: Record<string, number> | undefined, after: string): number {
+  let k = 1;
+  for (const d in splits) if (d > after && splits[d] > 0) k *= splits[d];
+  return k;
 }
 
 export function computePortfolio(
@@ -103,14 +114,15 @@ export function computePortfolio(
   const res: PortfolioResult = {
     txs, positions: [], closed: [], series: [], cash: 0, invested: 0, value: 0, valueHoldings: 0, gain: 0, gainPct: 0,
     unrealized: 0, realized: 0, taxRate: opts.taxRate, taxEstimate: 0, net: 0, dividends: 0, interest: 0, fees: 0, other: 0,
-    taxes: {}, dayChange: 0, dayPct: 0, hasCashFlows: txs.some((t) => t.kind === 'deposit' || t.kind === 'withdrawal'), deposits: [],
+    taxes: {}, dayChange: 0, dayPct: 0, hasCashFlows: txs.some((t) => t.kind === 'deposit' || t.kind === 'withdrawal'), deposits: [], flows: [],
   };
   if (!txs.length) return res;
 
   const priceAt = (p: Position, d: string): number => {
     if (p.inst) {
       const v = valueAt(md.history[p.inst.symbol], d);
-      if (v != null) return toEur(v, md.currencyOf(p.inst), md, d);
+      const eur = v != null ? convertToEur(v, md.currencyOf(p.inst), md, d) : null;
+      if (eur != null) return eur;
     }
     return valueAt(p.marks, d) ?? 0;
   };
@@ -120,6 +132,7 @@ export function computePortfolio(
     const m = p.marks[p.marks.length - 1];
     if (m && m[0] === d) m[1] = (m[1] + unit) / 2; else p.marks.push([d, unit]);
   };
+  const units = (p: Position, t: Tx) => t.quantity! * splitFactor(p.inst ? md.splits?.[p.inst.symbol] : undefined, t.date);
   const apply = (t: Tx) => {
     cash += t.amount;
     let k = t.kind;
@@ -127,18 +140,20 @@ export function computePortfolio(
     switch (k) {
       case 'deposit': case 'withdrawal':
         invested += t.amount;
+        res.flows.push({ d: t.date, amount: t.amount });
         if (t.kind === 'deposit') res.deposits.push({ d: t.date, amount: t.amount });
         break;
       case 'buy': {
-        const p = getPos(t), q = t.quantity!;
+        const p = getPos(t), q = units(p, t);
         p.qty += q; p.cost += -t.amount; tradeCash += t.amount; p.last = t.date; p.trades.push(t);
         mark(p, t.date, -t.amount / q); break;
       }
       case 'sell': {
-        const p = getPos(t), q = t.quantity!;
-        const avg = p.qty > 1e-9 ? p.cost / p.qty : 0;
-        const r = t.amount - avg * q;
-        p.cost -= avg * q; p.qty -= q; p.realized += r; res.realized += r; tradeCash += t.amount;
+        const p = getPos(t), q = units(p, t);
+        if (q > p.qty + 1e-6) p.oversold = true;
+        const basis = p.qty > 1e-9 ? (p.cost * Math.min(q, p.qty)) / p.qty : 0;
+        const r = t.amount - basis;
+        p.cost -= basis; p.qty -= q; p.realized += r; res.realized += r; tradeCash += t.amount;
         if (p.qty < 1e-6) { p.qty = 0; p.cost = 0; }
         p.last = t.date; p.trades.push(t); mark(p, t.date, t.amount / q); break;
       }
@@ -155,17 +170,13 @@ export function computePortfolio(
   for (let t = toMs(txs[0].date), e = toMs(end); t <= e; t += dayMs) {
     const d = fromMs(t);
     while (ti < txs.length && txs[ti].date <= d) apply(txs[ti++]);
-    if (md.splits) for (const p of pos.values()) {
-      const r = p.inst && p.qty > 0 ? md.splits[p.inst.symbol]?.[d] : undefined;
-      if (r && r > 0) p.qty *= r;
-    }
     let v = 0;
     for (const p of pos.values()) if (p.qty > 0) v += p.qty * priceAt(p, d);
     const inv = res.hasCashFlows ? invested : -tradeCash;
     const value = (res.hasCashFlows ? cash : 0) + v;
     res.series.push({ d, t, value, invested: inv, gain: value - inv, holdings: v, traded: -tradeCash });
   }
-  while (ti < txs.length) apply(txs[ti++]);
+  if (!opts.until) while (ti < txs.length) apply(txs[ti++]);
 
   res.cash = res.hasCashFlows ? cash : 0;
   res.invested = res.hasCashFlows ? invested : -tradeCash;
@@ -180,14 +191,14 @@ export function computePortfolio(
       const q = md.quotes[p.inst.symbol];
       if (q && q.price != null) {
         p.priceLocal = q.price;
-        price = toEur(q.price, cur, md, null);
-        prev = q.prevClose != null ? toEur(q.prevClose, cur, md, null) : null;
-        p.priceState = q.source === 'cache' ? 'stale' : q.source === 'manual' ? 'manual' : 'live';
-      } else if (p.inst.manual_price != null) {
-        price = p.inst.manual_price; p.priceState = 'manual';
-      } else {
+        price = convertToEur(q.price, cur, md, null);
+        prev = price != null && q.prevClose != null ? convertToEur(q.prevClose, cur, md, null) : null;
+        if (price != null) p.priceState = q.source === 'cache' ? 'stale' : q.source === 'manual' ? 'manual' : 'live';
+      }
+      if (price == null && p.inst.manual_price != null) { price = p.inst.manual_price; p.priceState = 'manual'; }
+      if (price == null) {
         const h = md.history[p.inst.symbol];
-        if (h?.length) { p.priceLocal = h[h.length - 1][1]; price = toEur(p.priceLocal, cur, md, null); p.priceState = 'stale'; }
+        if (h?.length) { p.priceLocal = h[h.length - 1][1]; price = convertToEur(p.priceLocal, cur, md, null); p.priceState = 'stale'; }
       }
     }
     if (price == null) { price = p.marks.length ? p.marks[p.marks.length - 1][1] : 0; p.priceState = p.inst ? 'missing' : 'unmapped'; }
@@ -219,13 +230,13 @@ export function periodReturns(series: Series): { label: string; value: number | 
   const r = (from: number | null) => (from ? (last[1] / from - 1) * 100 : null);
   const ytd = valueAt(series, `${+last[0].slice(0, 4) - 1}-12-31`);
   return [
-    { label: '1 mese', value: r(at(back(30))) },
-    { label: '3 mesi', value: r(at(back(91))) },
-    { label: '6 mesi', value: r(at(back(182))) },
-    { label: 'Da inizio anno', value: r(ytd) },
-    { label: '1 anno', value: r(at(back(365))) },
-    { label: '3 anni', value: r(at(back(1095))) },
-    { label: '5 anni', value: r(at(back(1826))) },
+    { label: tk('1 mese'), value: r(at(back(30))) },
+    { label: tk('3 mesi'), value: r(at(back(91))) },
+    { label: tk('6 mesi'), value: r(at(back(182))) },
+    { label: tk('Da inizio anno'), value: r(ytd) },
+    { label: tk('1 anno'), value: r(at(back(365))) },
+    { label: tk('3 anni'), value: r(at(back(1095))) },
+    { label: tk('5 anni'), value: r(at(back(1826))) },
   ];
 }
 

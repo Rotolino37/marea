@@ -33,7 +33,7 @@
 
 <section>
   <h3>{t('Traduzione')}</h3>
-  <p class="hint">{t('Titoli e anteprime delle notizie, e i profili delle società, nella lingua di Marea.')}</p>
+
   <div class="opts" role="radiogroup" aria-label={t('Motore di traduzione')}>
     {#each OPTS as [id, label, hint]}
       {@const off = id !== 'local' && !translator.keyOk}
@@ -65,8 +65,6 @@
 </section>
 
 <style>
-  section { display: grid; gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
-  h3 { font-size: 13px; color: var(--text-2); }
   .opts { display: grid; gap: 6px; }
   .opt { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r); cursor: pointer; }
   .opt.on { border-color: var(--accent); background: var(--accent-soft); }

@@ -4,7 +4,9 @@ import type { Tx } from './types';
 export type PeriodKey = 'all' | 'ytd' | '12m' | `y${number}`;
 export interface Period { key: PeriodKey; from: string | null; to: string }
 
-const iso = (d: Date) => d.toISOString().slice(0, 10);
+const pad = (n: number) => String(n).padStart(2, '0');
+const iso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const dayBefore = (d: string) => new Date(Date.parse(d) - 864e5).toISOString().slice(0, 10);
 
 export function periodRange(key: PeriodKey, now = new Date()): Period {
   const to = iso(now);
@@ -30,7 +32,7 @@ export interface PeriodStats {
 export function periodStats(r: PortfolioResult, p: Period): PeriodStats {
   const txs = r.txs.filter((t) => inPeriod(p, t.date));
   const sum = (k: Tx['kind']) => txs.filter((t) => t.kind === k).reduce((s, t) => s + t.amount, 0);
-  const s0 = p.from ? at(r.series, p.from) : null;
+  const s0 = p.from ? at(r.series, dayBefore(p.from)) : null;
   const s1 = at(r.series, p.to) ?? r.series[r.series.length - 1] ?? null;
   const startValue = s0?.value ?? 0, endValue = s1 ? (p.to >= (r.series[r.series.length - 1]?.d ?? '') ? r.value : s1.value) : r.value;
   const flows = (s1?.invested ?? r.invested) - (s0?.invested ?? 0);

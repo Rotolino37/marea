@@ -12,6 +12,8 @@
   import Composition from '../ui/Composition.svelte';
   import Benchmarks from '../ui/Benchmarks.svelte';
   import Invest from './Invest.svelte';
+  import Figure from '../ui/Figure.svelte';
+  import { moneyWeighted } from '../core/planParams';
   import Returns from '../ui/Returns.svelte';
   import TaxBag from '../ui/TaxBag.svelte';
   import { taxBag } from '../core/taxbag';
@@ -22,7 +24,7 @@
   let otab = $state<OTab>((['summary', 'returns', 'compare'] as const).find((x) => x === app.settings.overview_tab) || 'summary');
   function setTab(x: OTab) { otab = x; app.saveSetting('overview_tab', x); }
 
-  const RANGES = [['1M', 31], ['3M', 92], ['6M', 183], ['YTD', -1], ['1A', 366], ['MAX', 0]] as const;
+  const RANGES = [[tk('1M'), 31], [tk('3M'), 92], [tk('6M'), 183], [tk('YTD'), -1], [tk('1A'), 366], [tk('MAX'), 0]] as const;
   let range = $state<string>('MAX');
   let mode = $state<'value' | 'gain'>('value');
   type Style = 'smooth' | 'linear' | 'candle';
@@ -31,13 +33,14 @@
   const STYLES: [Style, string, string][] = [['smooth', 'curve', tk('Montagna a curve')], ['linear', 'area', tk('Montagna a spigoli')], ['candle', 'candle', tk('Candele')]];
   const r = $derived(app.result);
   const cur = $derived(app.displayCurrency);
+  const mwr = $derived(r.txs.length && Date.now() - Date.parse(r.txs[0].date) > 90 * 864e5 ? moneyWeighted(r) : null);
 
   const points = $derived.by<SeriesPoint[]>(() => {
     const s = r.series;
     if (!s.length) return [];
     const last = s[s.length - 1].d;
     let from = '';
-    if (range === 'YTD') from = last.slice(0, 4) + '-01-01';
+    if (range === 'YTD') from = `${+last.slice(0, 4) - 1}-12-31`;
     else { const d = RANGES.find((x) => x[0] === range)![1]; if (d > 0) from = new Date(Date.parse(last) - d * 864e5).toISOString().slice(0, 10); }
     const cut = from ? s.filter((p) => p.d >= from) : s;
     const sel = cut.length >= 2 ? cut : s.slice(-2);
@@ -59,9 +62,8 @@
     return { label, old: open && Date.now() - d.getTime() > 30 * 60_000 };
   }
   const hasTax = $derived(taxBag(r, app.splits).events.length > 0);
-  const updated = $derived(app.lastUpdate ? timeIt(app.lastUpdate / 1000) : '');
   const DEFAULTS: Record<'summary' | 'returns', Layout> = {
-    summary: { ratio: 0.51, chartHeight: 'm', widgets: [{ id: 'chart', slot: 'left' }, { id: 'fire', slot: 'left' }, { id: 'comp', slot: 'left' }, { id: 'positions', slot: 'right' }, { id: 'breakdown', slot: 'right' }] },
+    summary: { ratio: 0.51, chartHeight: 'm', widgets: [{ id: 'chart', slot: 'full' }, { id: 'positions', slot: 'full' }, { id: 'comp', slot: 'left' }, { id: 'breakdown', slot: 'right' }, { id: 'fire', slot: 'right' }] },
     returns: { ratio: 0.5, widgets: [{ id: 'returns', slot: 'left' }, { id: 'taxbag', slot: 'right' }] },
   };
   const NAMES: Record<string, string> = {
@@ -75,7 +77,7 @@
   const saveLayout = (tab: 'summary' | 'returns', l: Layout) => app.saveSetting(layoutKey(tab), JSON.stringify(l));
   const setSlot = (id: string, slot: Slot) => { const l = layouts[editTab]; saveLayout(editTab, { ...l, widgets: l.widgets.map((w) => (w.id === id ? { ...w, slot } : w)) }); };
   const toggle = (id: string) => { const l = layouts[editTab]; saveLayout(editTab, { ...l, widgets: l.widgets.map((w) => (w.id === id ? { ...w, hidden: !w.hidden } : w)) }); };
-  const chartH = $derived(({ s: 250, m: 330, l: 440 } as const)[layouts.summary.chartHeight || 'm']);
+  const chartH = $derived(({ s: 260, m: 340, l: 460 } as const)[layouts.summary.chartHeight || 'm']);
 
   let dragRatio = $state<number | null>(null);
   function startDrag(e: PointerEvent, tab: 'summary' | 'returns') {
@@ -97,23 +99,11 @@
 </script>
 
 <header class="page">
-  <div>
-    <h1>{t("Panoramica")}</h1>
-    <p class="muted">{#if r.txs.length}{updated ? t('Prezzi aggiornati alle {x}', { x: updated }) : t('Prezzi in caricamento')} · {t('{n} movimenti dal {d}', { n: r.txs.length, d: dateIt(r.txs[0].date) })}{:else}{t("Nessun movimento importato")}{/if}</p>
-  </div>
-  {#if r.txs.length}
+  <h1>{t("Panoramica")}</h1>
+  {#if r.positions.length}
     <div class="row">
-      {#if app.accounts.length > 1}
-        <label class="sr" for="acc">{t("Conto")}</label>
-        <select id="acc" value={String(app.account)} onchange={(e) => (app.account = e.currentTarget.value === 'all' ? 'all' : +e.currentTarget.value)}>
-          <option value="all">{t("Tutti i conti")}</option>
-          {#each app.accounts as a}<option value={String(a.id)}>{a.name}</option>{/each}
-        </select>
-      {/if}
-      {#if r.positions.length}<button class="btn primary" onclick={() => (investOpen = true)}><Icon name="wallet" size={15} />{t("Investi un importo")}</button>{/if}
-      <div class="seg" role="group" aria-label={t("Valuta")}>
-        {#each ['EUR', 'USD'] as c}<button aria-pressed={cur === c} onclick={() => app.saveSetting('display_currency', c)}>{c === 'EUR' ? t('€ Euro') : t('$ Dollaro')}</button>{/each}
-      </div>
+      {#if otab !== 'compare'}<button class="btn ghost" aria-pressed={editing} onclick={() => (editing = !editing)}><Icon name="tune" size={16} />{t("Personalizza")}</button>{/if}
+      <button class="btn primary" onclick={() => (investOpen = true)}>{t('Investi')}</button>
     </div>
   {/if}
 </header>
@@ -122,79 +112,78 @@
   <section class="card empty">
     <div class="ico"><Icon name="upload" size={26} /></div>
     <h2>{t("Importa l'estratto conto per iniziare")}</h2>
-    <p class="muted">{t("Excel o CSV di Fineco, DEGIRO, Scalable Capital, Trade Republic, Revolut, Directa o di qualsiasi altra banca. Marea riconosce le colonne e gli acquisti di titoli.")}</p>
+    <p class="muted">{t('Excel o CSV di Fineco, DEGIRO, Scalable Capital, Trade Republic, Revolut, Directa o di un’altra banca.')}</p>
     <button class="btn primary" onclick={() => app.go({ name: 'import' })}><Icon name="upload" size={16} />{t("Importa movimenti")}</button>
   </section>
 {:else}
   <div class="stack ov">
     {#if app.demo}
-      <div class="banner"><Icon name="info" /><div><b>{t("Anteprima con dati di esempio.")}</b> {t("Prezzi e movimenti sono simulati. Nell'app desktop vedi i tuoi dati e le quotazioni reali.")}</div></div>
+      <div class="banner"><Icon name="info" /><div>{t('Dati di esempio, con prezzi simulati.')}</div></div>
     {/if}
     {#if r.positions.some((p) => p.priceState === 'unmapped')}
-      <div class="banner warn"><Icon name="alert" /><div><b>{t("Alcuni titoli non sono collegati a una borsa.")}</b> {t("Li valuto all'ultimo prezzo di acquisto.")} <a href="#/instruments">{t("Collegali ora")}</a></div></div>
+      <div class="banner warn"><Icon name="alert" /><div>{t('Alcuni titoli non sono collegati a una borsa: valgono all’ultimo prezzo di acquisto.')} <a href="#/instruments">{t('Collega')}</a></div></div>
     {/if}
     {#if app.marketError}
-      <div class="banner warn"><Icon name="alert" /><div><b>{t("Quotazioni non raggiungibili.")}</b> {t("Uso l'ultimo prezzo salvato.")} <span class="faint">{app.marketError}</span></div></div>
+      <div class="banner warn"><Icon name="alert" /><div>{t('Quotazioni non raggiungibili: in uso l’ultimo prezzo salvato.')} <span class="faint">{app.marketError}</span></div></div>
     {/if}
 
-    <div class="tabsrow">
-    <div class="otabs seg" role="group" aria-label={t("Vista")}>
-      <button aria-pressed={otab === 'summary'} onclick={() => setTab('summary')}>{t("Riepilogo")}</button>
-      <button aria-pressed={otab === 'returns'} onclick={() => setTab('returns')}>{t("Rendimenti, costi e tasse")}</button>
-      <button aria-pressed={otab === 'compare'} onclick={() => setTab('compare')}>{t("Confronto con gli indici")}</button>
-    </div>
-    {#if otab !== 'compare'}<button class="btn sm ghost" aria-pressed={editing} onclick={() => (editing = !editing)}><Icon name="layout" size={15} />{t("Personalizza")}</button>{/if}
+    <div class="tabs" role="tablist" aria-label={t("Vista")}>
+      <button role="tab" aria-selected={otab === 'summary'} onclick={() => setTab('summary')}>{t("Riepilogo")}</button>
+      <button role="tab" aria-selected={otab === 'returns'} onclick={() => setTab('returns')}>{t('Rendimenti e fisco')}</button>
+      <button role="tab" aria-selected={otab === 'compare'} onclick={() => setTab('compare')}>{t('Confronto')}</button>
     </div>
 
     {#snippet widget(id: string)}
       {#if id === 'chart'}
             <section class="card hero" data-tour="chart">
-              <div class="hero-h">
-                <div>
+              <div class="figs">
+                <div class="lead">
                   <span class="label">{t("Valore del portafoglio")}</span>
-                  <div class="big num">{money(D(r.value), cur)}</div>
-                  {#if r.positions.some((p) => p.prev)}
-                    <span class="chip {tone(r.dayChange)} num">{t('{a} · {b} oggi', { a: money(D(r.dayChange), cur, 2, true), b: pct(r.dayPct) })}</span>
-                  {/if}
+                  <div class="big num"><Figure value={D(r.value)} {cur} /></div>
+                  {#if r.positions.some((p) => p.prev)}<p class="num {tone(r.dayChange)}">{money(D(r.dayChange), cur, 2, true)} ({pct(r.dayPct)}) <span class="faint">{t('oggi')}</span></p>{/if}
                 </div>
+                <dl>
+                  <div><dt><i class="dash"></i>{t('Versato')}</dt><dd class="num">{money(D(r.invested), cur)}</dd></div>
+                  <div><dt><i class:neg={r.gain < 0}></i>{t("Guadagno lordo")}</dt><dd class="num {tone(r.gain)}">{money(D(r.gain), cur, 2, true)}<span>{pct(r.gainPct)}</span></dd></div>
+                  <div><dt>{t("Netto stimato")}</dt><dd class="num {tone(r.net)}">{money(D(r.net), cur, 2, true)}<span class="faint">{t('imposta {x}', { x: money(D(r.taxEstimate), cur, 0) })}</span></dd></div>
+                  {#if mwr != null}<div><dt>{t('Rendimento annuo')}</dt><dd class="num {tone(mwr)}">{pct(mwr)}</dd></div>{/if}
+                  {#if r.hasCashFlows}<div><dt>{t('Liquidità')}</dt><dd class="num">{money(D(r.cash), cur)}</dd></div>{/if}
+                </dl>
+              </div>
+              <div class="plot">
                 <div class="controls">
+                  <div class="seg" role="group" aria-label={t("Periodo")}>
+                    {#each RANGES as [k]}<button aria-pressed={range === k} onclick={() => (range = k)}>{t(k)}</button>{/each}
+                  </div>
+                  <span class="grow"></span>
                   <div class="seg" role="group" aria-label={t("Cosa mostrare")}>
-                    <button aria-pressed={mode === 'value'} onclick={() => (mode = 'value')}>{t("Valore e versato")}</button>
+                    <button aria-pressed={mode === 'value'} onclick={() => (mode = 'value')}>{t('Valore')}</button>
                     <button aria-pressed={mode === 'gain'} onclick={() => (mode = 'gain')}>{t("Guadagno")}</button>
                   </div>
                   <div class="seg icons" role="group" aria-label={t("Tipo di grafico")}>
                     {#each STYLES as [k, ic, l]}<button aria-pressed={style === k} onclick={() => setStyle(k)} title={t(l)} aria-label={t(l)}><Icon name={ic} size={16} /></button>{/each}
                   </div>
-                  <div class="seg" role="group" aria-label={t("Periodo")}>
-                    {#each RANGES as [k]}<button aria-pressed={range === k} onclick={() => (range = k)}>{k}</button>{/each}
-                  </div>
                 </div>
-              </div>
-              <PortfolioChart {points} {mode} {style} currency={cur} height={chartH} />
-              <div class="legend">
-                <div><span class="sw" style="background:var(--accent)"></span><span class="lbl">{t("Valore attuale")}</span><b class="num">{money(D(r.value), cur)}</b></div>
-                <div><span class="sw dash"></span><span class="lbl">{t("Totale versato")}</span><b class="num">{money(D(r.invested), cur)}</b></div>
-                <div><span class="sw" style="background:{r.gain < 0 ? 'var(--loss-line)' : 'var(--gain-line)'}"></span><span class="lbl">{t("Guadagno lordo")}</span><b class="num {tone(r.gain)}">{money(D(r.gain), cur, 2, true)} <small>{pct(r.gainPct)}</small></b></div>
-                <div><span class="sw ring"></span><span class="lbl">{t("Netto stimato")}</span><b class="num {tone(r.net)}">{money(D(r.net), cur, 2, true)}</b><span class="faint small">{t('dopo {x} di imposta al {r}', { x: money(D(r.taxEstimate), cur, 0), r: pct(r.taxRate, 0, false) })}</span></div>
+                <PortfolioChart {points} {mode} {style} currency={cur} height={chartH} />
               </div>
             </section>
       {:else if id === 'fire'}<FireProgress result={r} />
       {:else if id === 'comp'}<section class="card comp"><Composition result={r} /></section>
       {:else if id === 'positions'}
             <section class="card pos" data-tour="positions">
-              <div class="card-h"><h2>{t("Posizioni")}</h2><span class="hint">{t("Clicca un titolo per la scheda completa")}</span></div>
+              <div class="card-h"><h2>{t("Posizioni")}</h2><span class="hint num">{t('{n} posizioni', { n: r.positions.length })}</span></div>
               {#if !r.positions.length}
                 <div class="card-b muted">{t("Nessuna posizione aperta.")}</div>
               {:else}
                 <div class="tbl-wrap"><table class="tbl" use:mtable>
-                  <thead><tr><th>{t("Strumento")}</th><th class="n">{t("Quantità")}</th><th class="n">{t("Prezzo medio")}</th><th class="n">{t("Prezzo")}</th><th class="n">{t("Oggi")}</th><th class="n">{t("Valore")}</th><th class="n">{t("Guadagno")}</th><th class="n">{t("Peso")}</th><th><span class="sr">{t("Ultimi 60 giorni")}</span></th></tr></thead>
+                  <thead><tr><th>{t("Strumento")}</th><th class="n">{t("Quantità")}</th><th class="n">{t("Prezzo medio")}</th><th class="n">{t("Prezzo")}</th><th class="n">{t("Oggi")}</th><th class="n">{t("Valore")}</th><th class="n">{t("Guadagno")}</th><th class="n" title={t('Sul valore dei titoli, liquidità esclusa')}>{t("Peso")}</th><th><span class="sr">{t("Ultimi 60 giorni")}</span></th></tr></thead>
                   <tbody>
                     {#each r.positions as p (p.key)}
                       {@const ex = p.symbol ? exchangeOfSymbol(p.symbol) : null}
                       <tr class="click" onclick={() => app.go({ name: 'asset', key: p.key })} onkeydown={(e) => e.key === 'Enter' && app.go({ name: 'asset', key: p.key })} tabindex="0">
                         <td>
                           <span class="nm">{p.name}</span>
-                          <span class="sub">{p.symbol || t('senza simbolo')}{ex ? ` · ${t(ex.short)}` : ''}{#if STATE[p.priceState]} <span class="tag {STATE[p.priceState][0]}">{t(STATE[p.priceState][1])}</span>{/if}</span>
+                          <span class="sub">{p.symbol || t('senza simbolo')}{ex ? ` · ${t(ex.short)}` : ''}{#if STATE[p.priceState]}<span class="tag st {STATE[p.priceState][0]}">{t(STATE[p.priceState][1])}</span>{/if}</span>
                         </td>
                         <td class="n num">{qty(p.qty)}</td>
                         <td class="n num">{money(D(p.avg), cur)}</td>
@@ -244,8 +233,7 @@
               </li>
             {/each}
           </ul>
-          <p class="hint">{t("Trascina il divisore fra le colonne per cambiarne la larghezza. Sugli schermi stretti le schede si dispongono in una sola colonna.")}</p>
-        </div>
+                  </div>
       </section>
     {/if}
 
@@ -275,8 +263,6 @@
 <Invest bind:open={investOpen} />
 
 <style>
-  .page { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 20px; flex-wrap: wrap; }
-  .page p { margin-top: 4px; font-size: 13.5px; }
   .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   .stack { display: grid; gap: 18px; }
   .stack > * { min-width: 0; }
@@ -286,57 +272,53 @@
   .col { display: grid; gap: 18px; min-width: 0; }
   .col > * { min-width: 0; }
   .full { min-width: 0; display: grid; }
-  @container (min-width: 1100px) {
+  @container (min-width: 900px) {
     .cols { grid-template-columns: minmax(0, var(--l)) minmax(0, var(--r)); }
     .cols.editing { grid-template-columns: minmax(0, var(--l)) 10px minmax(0, var(--r)); column-gap: 4px; }
   }
   .split { display: none; }
-  @container (min-width: 1100px) {
+  @container (min-width: 900px) {
     .split { display: grid; place-items: center; cursor: col-resize; align-self: stretch; touch-action: none; border-radius: 6px; }
     .split span { width: 4px; height: 56px; border-radius: 99px; background: var(--line-2); }
     .split:hover span, .split:active span { background: var(--accent); }
   }
-  .tabsrow { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
-  .tabsrow .btn[aria-pressed='true'] { background: var(--accent-soft); color: var(--accent-2); }
   .editor { border-color: var(--accent); }
   .eh { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .wl { list-style: none; margin: 0 0 10px; padding: 0; display: grid; }
   .wl li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
   .wl li.off b { color: var(--text-3); }
-  .wl b { font-weight: 580; font-size: 13.5px; }
+  .wl b { font-weight: 500; font-size: 13.5px; }
   .mv { display: flex; gap: 2px; }
   .mv .icon-btn { width: 28px; height: 28px; }
   @media screen and (max-width: 760px) { .wl li { grid-template-columns: auto minmax(0, 1fr); } .wl li .seg, .wl li > .btn { grid-column: 1 / -1; } }
   .pos { container-type: inline-size; }
   .pos .nm { display: block; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pos .sub { white-space: nowrap; }
-  @container (max-width: 860px) { .pos .spark, .pos th:last-child { display: none; } }
+  @container (max-width: 960px) { .pos .spark, .pos th:last-child { display: none; } .pos th, .pos td { padding-inline: 10px; } }
   .comp { container-type: inline-size; }
-  .hero { padding: 20px 20px 8px; }
-  .hero-h { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; align-items: flex-start; margin-bottom: 8px; }
-  .big { font-size: 42px; font-weight: 680; letter-spacing: -0.035em; line-height: 1.1; margin: 4px 0 8px; }
-  .chip { display: inline-flex; font-size: 12.5px; font-weight: 600; padding: 3px 10px; border-radius: 99px; background: var(--surface-2); }
-  .chip.up { background: var(--gain-soft); } .chip.down { background: var(--loss-soft); }
+  .hero { display: grid; }
+  .full, .col { container-type: inline-size; }
+  .figs { padding: 20px; display: grid; gap: 20px; align-content: start; }
+  .big { font-size: 32px; font-weight: 600; letter-spacing: -0.02em; line-height: 40px; margin: 2px 0; }
+  .lead p { font-weight: 500; } .lead p span { font-weight: 400; }
+  dl { margin: 0; display: grid; }
+  dl > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); }
+  dt { display: flex; align-items: center; gap: 8px; color: var(--text-2); white-space: nowrap; }
+  dt i { width: 12px; height: 8px; border-radius: 2px; background: color-mix(in oklab, var(--gain-line) 45%, transparent); }
+  dt i.neg { background: color-mix(in oklab, var(--loss-line) 45%, transparent); }
+  dt i.dash { height: 0; border-top: 2px dashed var(--invested); background: none; border-radius: 0; }
+  dd { margin: 0; text-align: right; font-weight: 500; } dd span { display: block; font-size: 12.5px; font-weight: 400; }
+  .plot { padding: 16px 12px 8px 16px; min-width: 0; border-top: 1px solid var(--line); }
+  .controls { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+  .controls .grow { flex: 1; }
   .seg.icons button { padding: 0 8px; display: grid; place-items: center; }
-  .controls { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
-  .legend { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--line); margin: 6px -20px 0; }
-  .legend > div { padding: 14px 20px 14px; display: grid; grid-template-columns: auto 1fr; column-gap: 9px; align-items: center; }
-  .legend > div + div { border-left: 1px solid var(--line); }
-  .legend .lbl { font-size: 12.5px; color: var(--text-2); font-weight: 550; }
-  .legend b { grid-column: 2; font-size: 17px; font-weight: 640; letter-spacing: -0.015em; }
-  .legend b small { font-size: 12px; font-weight: 600; }
-  .legend .small { grid-column: 2; font-size: 11.5px; }
-  .sw { width: 12px; height: 3px; border-radius: 2px; }
-  .sw.dash { background: repeating-linear-gradient(90deg, var(--invested) 0 4px, transparent 4px 7px); }
-  .sw.ring { width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--text-3); }
   .nm { font-weight: 600; }
   .spark { width: 110px; }
-  .grid2 { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+  .st { margin-left: 8px; }
   .empty { padding: 56px 24px; display: grid; gap: 12px; justify-items: center; text-align: center; }
   .empty p { max-width: 52ch; }
-  .ico { width: 54px; height: 54px; border-radius: 14px; background: var(--accent-soft); color: var(--accent-2); display: grid; place-items: center; margin-bottom: 4px; }
-  @media (max-width: 1100px) { .legend { grid-template-columns: 1fr 1fr; } .legend > div:nth-child(3) { border-left: 0; } .legend > div:nth-child(n + 3) { border-top: 1px solid var(--line); } .grid2 { grid-template-columns: 1fr; } }
+  .ico { color: var(--accent-2); }
   .warnt { color: var(--warn) !important; }
-  .legend > div { min-width: 0; }
-  @media screen and (max-width: 420px) { .legend > div { padding: 12px 12px; column-gap: 7px; } .legend b { font-size: 15px; } .big { font-size: 34px; } .hero { padding: 16px 14px 6px; } .legend { margin: 6px -14px 0; } }
+  @media screen and (max-width: 420px) { .big { font-size: 28px; } .figs { padding: 16px; } .plot { padding: 12px 4px 4px 12px; } }
+  @container (min-width: 720px) { .hero { grid-template-columns: minmax(264px, 308px) minmax(0, 1fr); } .figs { border-right: 1px solid var(--line); } .plot { border-top: 0; } }
 </style>

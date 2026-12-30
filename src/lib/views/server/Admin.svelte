@@ -284,7 +284,7 @@
   .g2 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
   .check { display: flex; gap: 10px; align-items: flex-start; }
   .check input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--accent); }
-  .check span { display: grid; gap: 2px; } .check b { font-weight: 580; font-size: 13.5px; }
+  .check span { display: grid; gap: 2px; } .check b { font-weight: 500; font-size: 13.5px; }
   .log { list-style: none; margin: 0; padding: 0; display: grid; }
   .log li { display: grid; grid-template-columns: 170px minmax(0, 1fr) minmax(0, 220px); gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 13px; }
   .log li:first-child { border-top: 0; }

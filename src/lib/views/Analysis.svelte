@@ -1,7 +1,7 @@
 <script lang="ts">
   import { t, tk } from '../i18n/index.svelte';
   import { app } from '../stores/app.svelte';
-  import { dateIt, money, num, pct, qty as fmtQty, tone } from '../core/format';
+  import { dateIt, money, monthShort, num, pct, qty as fmtQty, tone } from '../core/format';
   import { today, toEur } from '../core/engine';
   import { annualCosts, terOf } from '../core/costs';
   import { costsByYear } from '../core/period';
@@ -13,11 +13,14 @@
   import { dividendEvents, fundProfiles } from '../market/analysis';
   import Icon from '../ui/Icon.svelte';
   import Invest from './Invest.svelte';
+  import Risk from '../ui/Risk.svelte';
 
-  type Tab = 'costs' | 'sell' | 'rebalance' | 'exposure' | 'dividends';
-  const TABS: [Tab, string][] = [['costs', tk('Costi')], ['sell', tk('Simula una vendita')], ['rebalance', tk('Ribilanciamento')], ['exposure', tk('Esposizione')], ['dividends', tk('Dividendi')]];
-  let tab = $state<Tab>((app.settings.analysis_tab as Tab) || 'costs');
-  function setTab(x: Tab) { tab = x; app.saveSetting('analysis_tab', x); }
+  let { tab: asked }: { tab?: string } = $props();
+
+  type Tab = 'costs' | 'risk' | 'sell' | 'rebalance' | 'exposure' | 'dividends';
+  const TABS: [Tab, string][] = [['costs', tk('Costi')], ['risk', tk('Rischio')], ['sell', tk('Vendita')], ['rebalance', tk('Ribilanciamento')], ['exposure', tk('Esposizione')], ['dividends', tk('Dividendi')]];
+  const tab = $derived<Tab>((TABS.find(([k]) => k === asked) ?? TABS.find(([k]) => k === app.settings.analysis_tab) ?? TABS[0])[0]);
+  function setTab(x: Tab) { app.saveSetting('analysis_tab', x); app.open(`analysis/${x}`); }
 
   const r = $derived(app.result);
   const cur = $derived(app.displayCurrency);
@@ -97,18 +100,18 @@
   const forward = $derived(payers.reduce((s, p) => s + eur(trailing12(divs![p.symbol!], today()), p.symbol!) * p.qty, 0));
   const upcoming = $derived(payers.flatMap((p) => nextEvents(divs![p.symbol!], today(), 365).map((e) => ({ name: p.name, sym: p.symbol!, date: e.date, per: eur(e.amount, p.symbol!), total: eur(e.amount, p.symbol!) * p.qty }))).sort((a, b) => (a.date < b.date ? -1 : 1)));
   const last12 = $derived(r.txs.filter((x) => x.kind === 'dividend' && x.date > new Date(Date.now() - 365 * 864e5).toISOString().slice(0, 10)).reduce((s, x) => s + x.amount, 0));
-  const MONTHS = ['G', 'F', 'M', 'A', 'M', 'G', 'L', 'A', 'S', 'O', 'N', 'D'];
 </script>
 
 <header class="page">
-  <div><h1>{t('Analisi')}</h1><p class="muted">{t('Costi reali, vendite simulate, ribilanciamento, esposizione per paese e settore, dividendi.')}</p></div>
-  <div class="seg" role="group" aria-label={t('Analisi')}>
-    {#each TABS as [id, label]}<button aria-pressed={tab === id} onclick={() => setTab(id)}>{t(label)}</button>{/each}
-  </div>
+  <div><h1>{t('Analisi')}</h1></div>
 </header>
+<div class="tabs" role="tablist" aria-label={t('Analisi')}>
+  {#each TABS as [id, label]}<button role="tab" aria-selected={tab === id} onclick={() => setTab(id)}>{t(label)}</button>{/each}
+</div>
 
 {#if !r.positions.length && tab !== 'dividends' && tab !== 'costs'}
   <div class="card pad muted">{t('Nessuna posizione aperta.')} <a href="#/import">{t('Importa un estratto conto')}</a></div>
+{:else if tab === 'risk'}<Risk />
 {:else if tab === 'costs'}
   <div class="stack">
     <div class="kpis">
@@ -119,7 +122,7 @@
     </div>
     {#if yearly.missing}<div class="banner warn"><Icon name="info" /><div>{t('Per alcuni titoli manca il TER: inseriscilo in Strumenti per un costo annuo preciso.')} <a href="#/instruments">{t('Apri Strumenti')}</a></div></div>{/if}
     <section class="card">
-      <div class="card-h"><h2>{t('Costo dei fondi per titolo')}</h2><span class="hint">{t('TER applicato al valore attuale. Su 10 anni a valore costante.')}</span></div>
+      <div class="card-h"><h2>{t('Costo dei fondi per titolo')}</h2></div>
       <table class="at">
         <thead><tr><th>{t('Strumento')}</th><th class="n">{t('Valore')}</th><th class="n">{t('TER %')}</th><th class="n">{t('Ogni anno')}</th><th class="n">{t('In 10 anni')}</th></tr></thead>
         <tbody>{#each terRows as x}<tr><td><b>{x.p.name}</b><span class="sub">{x.p.symbol || ''}</span></td><td class="n num">{money(D(x.p.value), cur, 0)}</td>
@@ -170,7 +173,7 @@
       <section class="card bar">
         <label class="fld"><span class="label">{t('Liquidità da investire')} (€)</span><input type="text" inputmode="decimal" bind:value={rebCash} /></label>
         <label class="fld"><span class="label">{t('Commissione per ordine')} (€)</span><input type="text" inputmode="decimal" bind:value={rebFee} /></label>
-        <label class="chk"><input type="checkbox" bind:checked={rebSell} /><span><b>{t('Consenti vendite')}</b><span class="hint">{t('Vende i titoli sopra obiettivo, con stima delle imposte.')}</span></span></label>
+        <label class="chk"><input type="checkbox" bind:checked={rebSell} /><span><b>{t('Consenti vendite')}</b></span></label>
         <button class="btn" onclick={() => (investOpen = true)}>{t('Modifica obiettivi')}</button>
       </section>
       <section class="card">
@@ -210,7 +213,7 @@
       {#if pairs.length}
         <section class="card">
           <div class="card-h"><h2>{t('Sovrapposizione tra fondi')}</h2><span class="hint">{t('Peso in comune tra le prime 10 partecipazioni di ogni coppia.')}</span></div>
-          <table class="at"><tbody>{#each pairs as p}<tr><td><b>{short(p.a)}</b> · <b>{short(p.b)}</b></td><td class="n"><i class="eb w"><i style="width:{Math.min(100, p.v * 2)}%"></i></i></td><td class="n num">{num(p.v, 1)}%</td></tr>{/each}</tbody></table>
+          <table class="at"><tbody>{#each pairs as p}<tr><td><b>{short(p.a)}</b> · <b>{short(p.b)}</b></td><td class="n"><i class="eb w"><i style="width:{Math.min(100, p.v)}%"></i></i></td><td class="n num">{num(p.v, 1)}%</td></tr>{/each}</tbody></table>
         </section>
       {/if}
       <div><button class="btn sm" onclick={() => { app.saveSetting('lookthrough', '{}'); profiles = null; loadProfiles(); }}><Icon name="refresh" size={14} />{t('Aggiorna i dati')}</button></div>
@@ -228,7 +231,7 @@
       <section class="card">
         <div class="card-h"><h2>{t('Dividendi incassati')}</h2></div>
         <div class="years">{#each received as y}
-          <div class="yr"><b>{y.year}</b><div class="mo">{#each y.months as v, i}<i title={`${MONTHS[i]} · ${money(v, 'EUR')}`}><i style="height:{(v / maxMonth) * 100}%"></i></i>{/each}</div><b class="num">{money(D(y.total), cur)}</b></div>
+          <div class="yr"><b>{y.year}</b><div class="mo">{#each y.months as v, i}<i title={`${monthShort(i)} · ${money(v, 'EUR')}`}><i style="height:{(v / maxMonth) * 100}%"></i></i>{/each}</div><b class="num">{money(D(y.total), cur)}</b></div>
         {/each}</div>
       </section>
     {/if}
@@ -245,14 +248,13 @@
 {/if}
 
 <style>
-  .page { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 20px; flex-wrap: wrap; }
-  .page p { margin-top: 4px; font-size: 13.5px; }
+  .tabs { margin-bottom: 20px; }
   .pad { padding: 24px; display: grid; gap: 12px; justify-items: start; }
   .pad p { margin: 0; }
   .stack { display: grid; gap: 16px; }
   .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; }
   .kpis > div { display: grid; gap: 4px; padding: 16px 18px; background: var(--surface); align-content: start; }
-  .kpis span { font-size: 12.5px; color: var(--text-2); } .kpis b { font-size: 24px; font-weight: 680; letter-spacing: -0.02em; } .kpis em { font-style: normal; font-size: 12px; color: var(--text-3); }
+  .kpis span { font-size: 12.5px; color: var(--text-2); } .kpis b { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; } .kpis em { font-style: normal; font-size: 12px; color: var(--text-3); }
   .at { width: 100%; border-collapse: collapse; font-size: 13.5px; }
   .at th { text-align: left; font-size: 12px; font-weight: 600; color: var(--text-2); padding: 10px 12px; border-bottom: 1px solid var(--line); }
   .at td { padding: 10px 12px; border-bottom: 1px solid var(--line); }
@@ -267,7 +269,7 @@
   .trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; }
   .res { padding: 8px 20px 18px; display: grid; }
   .rr { display: flex; justify-content: space-between; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
-  .rr b { font-weight: 650; }
+  .rr b { font-weight: 600; }
   .rr.tot { border-bottom: 0; font-size: 16px; } .rr.tot b { font-size: 20px; }
   .res .banner { margin: 6px 0 8px; } .res .hint { margin: 6px 0 0; }
   .bar { display: flex; gap: 18px; align-items: flex-end; padding: 16px 20px; flex-wrap: wrap; }
@@ -289,7 +291,7 @@
   .years { display: grid; gap: 4px; padding: 6px 20px 16px; }
   .yr { display: grid; grid-template-columns: 56px minmax(0, 1fr) 110px; gap: 14px; align-items: end; padding: 8px 0; border-bottom: 1px solid var(--line); }
   .yr:last-child { border-bottom: 0; }
-  .yr > b:last-child { text-align: right; font-weight: 650; }
+  .yr > b:last-child { text-align: right; font-weight: 600; }
   .mo { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; height: 36px; align-items: end; }
   .mo > i { display: flex; align-items: flex-end; height: 100%; background: var(--surface-2, var(--surface-3)); border-radius: 3px; overflow: hidden; }
   .mo > i > i { display: block; width: 100%; background: var(--gain-line, var(--accent)); }

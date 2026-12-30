@@ -119,7 +119,7 @@ fn call(name: &str, args: &Value) -> Result<Value, String> {
             let infl = args.get("inflation").and_then(Value::as_f64).unwrap_or(2.0);
             let tax = snap["summary"]["tax_rate"].as_f64().unwrap_or(26.0);
             let mut cap = args.get("start").and_then(Value::as_f64).or_else(|| snap["summary"]["value"].as_f64()).unwrap_or(0.0);
-            let mut cost = cap;
+            let mut cost = if args.get("start").is_some() { cap } else { snap["summary"]["invested_net"].as_f64().unwrap_or(cap) };
             let r = (1.0 + rate / 100.0).powf(1.0 / 12.0) - 1.0;
             let mut rows = vec![];
             for y in 1..=years {

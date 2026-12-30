@@ -1,7 +1,7 @@
 <script lang="ts">
   import { NAV_ITEMS } from './lib/ui/navItems';
   import { parseNav } from './lib/core/nav';
-  import { t, tk } from './lib/i18n/index.svelte';
+  import { t } from './lib/i18n/index.svelte';
   import { app } from './lib/stores/app.svelte';
   import { exchangeOfSymbol, sessionState } from './lib/core/markets';
   import Icon from './lib/ui/Icon.svelte';
@@ -30,6 +30,12 @@
   import Dialog from './lib/ui/Dialog.svelte';
   import { access } from './lib/stores/access.svelte';
   import { isServer, sessionLost } from './lib/platform';
+  import Guide from './lib/views/Guide.svelte';
+  import Palette from './lib/ui/shell/Palette.svelte';
+  import Topbar from './lib/ui/shell/Topbar.svelte';
+  import Tide from './lib/ui/Tide.svelte';
+  import Panel from './lib/ui/assistant/Panel.svelte';
+  import { assistant } from './lib/assistant/index.svelte';
 
   sessionLost.handler = () => { if (isServer() && app.role === 'user' && !app.gate) access.reauth = true; };
   let conflictOpen = $state(false);
@@ -85,6 +91,15 @@
     document.documentElement.dataset.theme = theme;
     try { localStorage.setItem('marea-theme', theme); } catch {}
   }
+  function onkeydown(e: KeyboardEvent) {
+    if (!app.ready) return;
+    const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
+    if (mod && !e.shiftKey && !e.altKey && k === 'k') { e.preventDefault(); app.paletteOpen = !app.paletteOpen; }
+    else if (mod && !e.shiftKey && !e.altKey && k === 'j') { e.preventDefault(); assistant.toggle(); }
+    else if (e.altKey && !mod && e.code === 'KeyR') { e.preventDefault(); app.refreshMarket(true); }
+    else if (e.altKey && !mod && e.code === 'KeyH') { e.preventDefault(); privacy.toggle(); }
+    else if (e.altKey && !mod && /^Digit[1-9]$/.test(e.code)) { const n = NAV[+e.code.slice(5) - 1]; if (n) { e.preventDefault(); app.open(n.id); } }
+  }
   const unlinked = $derived(app.result.positions.filter((p) => p.priceState === 'unmapped').length);
 
   $effect(() => {
@@ -105,6 +120,8 @@
     snapTimer = window.setTimeout(() => { import('@tauri-apps/api/core').then(({ invoke }) => invoke('write_mcp_snapshot', { json })).catch(() => {}); }, 1500);
   });
 </script>
+
+<svelte:window {onkeydown} />
 
 {#if app.gate}
   <Access />
@@ -129,20 +146,17 @@
     {#if app.update}
       <button class="update" onclick={() => (app.updateOpen = true)}><Icon name="download" size={16} /><span>{t('Versione {v} disponibile', { v: app.update.version })}</span></button>
     {/if}
+    <nav aria-label={t('Guida e impostazioni')}>
+      <a href="#/guide" class:active={app.route.name === 'guide'} data-tour="guide"><Icon name="guide" /><span>{t('Guida')}</span></a>
+      <button onclick={() => app.open('settings')} data-tour="settings"><Icon name="gear" /><span>{t('Impostazioni')}</span></button>
+    </nav>
     {#if session}
       <div class="session" data-tour="session" title={session.detail}>
-        <span class="dot {session.state}"></span>
-        <div><b>{t(session.ex.short)}: {session.label.toLowerCase()}</b><span>{session.detail}</span></div>
+        <div class="sl"><b>{t(session.ex.short)}</b><span class={session.state}>{session.label}</span></div>
+        <Tide value={session.progress} label={session.detail} />
+        <span class="sd">{session.detail}</span>
       </div>
     {/if}
-    <div class="tools" style="--n:{app.protected ? 6 : 5}">
-      <button class="icon-btn" onclick={() => app.refreshMarket(true)} aria-label={t("Aggiorna quotazioni")} title={t("Aggiorna quotazioni")}><span class="ico" class:spin={app.marketBusy}><Icon name="refresh" /></span></button>
-      <button class="icon-btn" onclick={toggleTheme} aria-label={t("Cambia tema")} title={t("Cambia tema")}><Icon name={theme === 'dark' ? 'sun' : 'moon'} /></button>
-      <button class="icon-btn" onclick={() => privacy.toggle()} aria-label={privacy.on ? t("Mostra gli importi") : t("Nascondi gli importi")} title={privacy.on ? t("Mostra gli importi") : t("Nascondi gli importi")} aria-pressed={privacy.on}><Icon name={privacy.on ? 'eyeoff' : 'eye'} /></button>
-      <button class="icon-btn" onclick={() => (app.tourOpen = true)} aria-label={t("Rivedi il tutorial")} title={t("Rivedi il tutorial")}><Icon name="help" /></button>
-      <button class="icon-btn" onclick={() => (app.settingsOpen = true)} aria-label={t("Impostazioni")} title={t("Impostazioni")} data-tour="settings"><Icon name="gear" /></button>
-      {#if app.protected}<button class="icon-btn" onclick={() => app.lock()} aria-label={t("Blocca Marea")} title={t("Blocca Marea")}><Icon name="lock" /></button>{/if}
-    </div>
   </aside>
 
   <header class="mtop noprint">
@@ -151,10 +165,13 @@
     <div class="mt-tools">
       <button class="icon-btn" onclick={() => app.refreshMarket(true)} aria-label={t("Aggiorna quotazioni")}><span class="ico" class:spin={app.marketBusy}><Icon name="refresh" /></span></button>
       <button class="icon-btn" onclick={() => privacy.toggle()} aria-label={privacy.on ? t("Mostra gli importi") : t("Nascondi gli importi")} aria-pressed={privacy.on}><Icon name={privacy.on ? 'eyeoff' : 'eye'} /></button>
-      <button class="icon-btn" onclick={() => (app.settingsOpen = true)} aria-label={t("Impostazioni")}><Icon name="gear" /></button>
+      <button class="icon-btn" onclick={() => (app.paletteOpen = true)} aria-label={t('Cerca')}><Icon name="search" /></button>
+      <button class="icon-btn" onclick={() => assistant.toggle()} aria-label={t('Assistente')} data-tour="assistant"><Icon name="chat" /></button>
     </div>
   </header>
 
+  <div class="work">
+  <Topbar {theme} ontheme={toggleTheme} />
   <main id="main" tabindex="-1">
     {#if app.fatal}
       <div class="fatal card"><Icon name="alert" size={28} /><h1>{t("Impossibile aprire i dati")}</h1><p class="muted">{app.fatal}</p></div>
@@ -169,7 +186,8 @@
           {:else if app.route.name === 'instruments'}<Instruments />
           {:else if app.route.name === 'import'}<Import />
           {:else if app.route.name === 'report'}<Report />
-          {:else if app.route.name === 'analysis'}<Analysis />
+          {:else if app.route.name === 'analysis'}<Analysis tab={app.route.tab} />
+          {:else if app.route.name === 'guide'}<Guide id={app.route.id} />
           {:else if app.route.name === 'plan'}<Plan />
           {:else if app.route.name === 'markets'}<Markets />
           {:else if app.route.name === 'watchlist'}<Watchlist />
@@ -178,6 +196,7 @@
       {/key}
     {/if}
   </main>
+  </div>
 
   <nav class="mtab noprint" aria-label={t("Sezioni")}>
     {#each NAV.filter((n) => MAIN.includes(n.id)) as n}
@@ -194,10 +213,11 @@
           <a href={`#/${n.id}`} class:active={app.route.name === n.id}><Icon name={n.icon} /><span>{t(n.label)}</span>{#if n.id === 'instruments' && unlinked}<b class="mbadge">{unlinked}</b>{/if}</a>
         {/each}
         <a href="#/import" class:active={app.route.name === 'import'}><Icon name="upload" /><span>{t('Importa')}</span></a>
+        <a href="#/guide" class:active={app.route.name === 'guide'}><Icon name="guide" /><span>{t('Guida')}</span></a>
       </div>
       <div class="sheet-tools">
         <button class="btn" onclick={toggleTheme}><Icon name={theme === 'dark' ? 'sun' : 'moon'} size={16} />{theme === 'dark' ? t("Tema chiaro") : t("Tema scuro")}</button>
-        <button class="btn" onclick={() => { moreOpen = false; app.tourOpen = true; }}><Icon name="help" size={16} />{t("Tutorial")}</button>
+        <button class="btn" onclick={() => { moreOpen = false; app.open('settings'); }}><Icon name="gear" size={16} />{t('Impostazioni')}</button>
         {#if app.protected}<button class="btn" onclick={() => app.lock()}><Icon name="lock" size={16} />{t("Blocca")}</button>{/if}
       </div>
       {#if app.update}<button class="update" onclick={() => { moreOpen = false; app.updateOpen = true; }}><Icon name="download" size={16} /><span>{t('Versione {v} disponibile', { v: app.update.version })}</span></button>{/if}
@@ -217,6 +237,8 @@
 
 {#if app.ready}
   <QuoteSheet />
+  <Palette ontheme={toggleTheme} />
+  <Panel />
   <Settings />
   <UpdateDialog />
   {#if app.tourOpen}<Tour />{/if}
@@ -228,26 +250,24 @@
 
 <style>
   .cbtn { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
-  .shell { display: grid; grid-template-columns: 232px minmax(0, 1fr); height: 100vh; position: relative; overflow: hidden; }
-  .side { background: var(--side); border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 18px 12px 14px; gap: 4px; min-height: 0; }
-  .brand { display: flex; align-items: center; gap: 11px; padding: 4px 8px 22px; font-weight: 700; font-size: 18px; letter-spacing: -0.02em; }
+  .shell { display: grid; grid-template-columns: 240px minmax(0, 1fr); height: 100dvh; position: relative; overflow: hidden; }
+  .work { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0; }
+  .side { background: var(--side); border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 12px; gap: 12px; min-height: 0; overflow-y: auto; }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 0 8px; height: 32px; margin-bottom: 8px; font-weight: 600; font-size: 17px; }
   nav { display: grid; gap: 2px; }
-  nav a { display: flex; align-items: center; gap: 11px; padding: 9px 10px; border-radius: 8px; color: var(--text-2); text-decoration: none; font-weight: 550; font-size: 14px; position: relative; }
-  nav a:hover { background: var(--surface-2); color: var(--text); }
-  nav a.active { background: var(--surface); color: var(--text); box-shadow: 0 0 0 1px var(--line), 0 1px 2px oklch(0% 0 0 / 0.05); }
-  nav a.active :global(svg) { color: var(--accent); }
-  .badge { margin-left: auto; font-size: 11px; min-width: 20px; height: 20px; border-radius: 99px; display: grid; place-items: center; background: var(--warn-soft); color: var(--warn); }
+  nav a, nav button { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 10px; border: 0; background: none; border-radius: var(--r-sm); color: var(--text-2); text-decoration: none; font-weight: 500; font-size: 14px; position: relative; text-align: left; transition: background-color 0.12s var(--ease), color 0.12s var(--ease); }
+  nav a:hover, nav button:hover { background: var(--surface-3); color: var(--text); }
+  nav a.active { background: var(--surface-3); color: var(--text); }
+  .side nav a.active :global(svg) { color: var(--accent); }
+  .badge { margin-left: auto; font-size: 12px; font-weight: 500; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 4px; display: grid; place-items: center; background: var(--warn-soft); color: var(--warn); }
   .grow { flex: 1; }
-  .session { display: flex; gap: 10px; align-items: flex-start; padding: 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); margin-bottom: 8px; }
-  .session b { display: block; font-size: 12.5px; font-weight: 600; }
-  .session span:not(.dot) { display: block; font-size: 11.5px; color: var(--text-3); line-height: 1.4; }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); margin-top: 5px; flex: none; }
-  .dot.open { background: var(--gain-line); animation: pulse 2.4s ease-out infinite; }
-  .dot.pre { background: var(--warn); }
-  @keyframes pulse { 0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--gain-line) 50%, transparent); } 70%, 100% { box-shadow: 0 0 0 7px transparent; } }
-  .update { display: flex; align-items: center; gap: 8px; border: 1px solid var(--accent); background: var(--accent-soft); color: var(--accent-2); border-radius: 10px; padding: 9px 10px; font-size: 12.5px; font-weight: 600; margin-bottom: 8px; text-align: left; }
-  .tools { display: grid; grid-template-columns: repeat(var(--n, 5), minmax(0, 1fr)); justify-items: center; align-items: center; border-top: 1px solid var(--line); padding: 10px 0 0; }
-  .session > div { min-width: 0; }
+  .session { display: grid; gap: 6px; padding: 12px 10px 4px; border-top: 1px solid var(--line); }
+  .sl { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
+  .sl b { font-weight: 500; } .sl span { color: var(--text-3); } .sl span.open { color: var(--gain); }
+  .sd { font-size: 12.5px; color: var(--text-3); line-height: 16px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); flex: none; }
+  .dot.open { background: var(--gain-line); } .dot.pre { background: var(--warn); }
+  .update { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line-2); background: var(--surface); color: var(--text); border-radius: var(--r-sm); padding: 8px 10px; font-size: 13px; font-weight: 500; text-align: left; }
   .ico { display: grid; place-items: center; }
   .spin { animation: spin 0.9s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
@@ -256,27 +276,29 @@
     .view.fill { height: 100%; display: flex; flex-direction: column; padding-bottom: 24px; }
     .view.fill > :global(*) { flex: none; }
   }
-  .view { max-width: 1720px; margin: 0 auto; padding: 28px 32px 64px; animation: fade 0.25s ease; }
+  .view { max-width: 1560px; margin: 0 auto; padding: 24px 32px 96px; animation: fade 0.18s ease; }
   .loading { height: 100%; display: grid; place-items: center; align-content: center; gap: 18px; }
   .bar { width: 140px; height: 3px; background: var(--surface-3); border-radius: 99px; overflow: hidden; }
   .bar i { display: block; width: 40%; height: 100%; background: var(--accent); border-radius: 99px; animation: slide 1.1s ease-in-out infinite; }
   @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
   .fatal { margin: 80px auto; max-width: 520px; padding: 32px; display: grid; gap: 10px; justify-items: center; text-align: center; }
-  .toasts { position: fixed; right: 18px; bottom: 18px; display: grid; gap: 8px; z-index: 80; }
+  .toasts { position: fixed; left: 50%; transform: translateX(-50%); bottom: 24px; display: grid; gap: 8px; z-index: 80; }
   .toast { background: var(--text); color: var(--bg); padding: 11px 16px; border-radius: var(--r); font-size: 13.5px; max-width: 380px; animation: rise 0.3s var(--ease); box-shadow: var(--shadow); }
   .toast.bad { background: var(--loss); color: #fff; }
-  @media (max-width: 900px) and (min-width: 761px) {
-    .shell { grid-template-columns: 64px minmax(0, 1fr); }
-    .brand span, nav a span, .session div, .update span { display: none; }
-    .brand { padding-left: 5px; } nav a { justify-content: center; }
-    .badge { position: absolute; top: 2px; right: 2px; min-width: 16px; height: 16px; }
-    .tools { grid-template-columns: 1fr; gap: 4px; }
-    .view { padding: 22px 18px 56px; }
+  @media (max-width: 1040px) and (min-width: 761px) {
+    .shell { grid-template-columns: 60px minmax(0, 1fr); }
+    .side { padding: 12px 8px; }
+    .brand span, .side nav a span, .side nav button span, .session, .update span { display: none; }
+    .brand { padding: 0; justify-content: center; } .side nav a, .side nav button { justify-content: center; padding: 0; }
+    .badge { position: absolute; top: 2px; right: 2px; min-width: 16px; height: 16px; font-size: 11px; }
+    .update { justify-content: center; padding: 8px; }
+    .view { padding: 24px 24px 96px; }
   }
   .mtop, .mtab, .sheet, .sheet-bg { display: none; }
   @media screen and (max-width: 760px) {
     .shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; height: 100vh; height: 100dvh; }
-    .side { display: none; }
+    .side, .work > :global(.topbar) { display: none; }
+    .work { grid-template-rows: minmax(0, 1fr); }
     .mtop { display: flex; align-items: center; gap: 10px; padding: calc(8px + env(safe-area-inset-top)) 10px 8px 14px; border-bottom: 1px solid var(--line); background: var(--side); }
     .mtop .brand { padding: 0; gap: 9px; font-size: 16px; }
     .mtop .brand span { display: inline; }
@@ -285,7 +307,7 @@
     .mt-tools .icon-btn { width: 40px; height: 40px; }
     .view { padding: 16px 14px 28px; }
     .mtab { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border-top: 1px solid var(--line); background: var(--side); padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); z-index: 30; }
-    .mtab a, .mtab button { display: grid; justify-items: center; gap: 2px; padding: 6px 2px 4px; min-height: 52px; border: 0; background: none; color: var(--text-3); text-decoration: none; font-size: 11px; font-weight: 580; border-radius: 10px; position: relative; }
+    .mtab a, .mtab button { display: grid; justify-items: center; gap: 2px; padding: 6px 2px 4px; min-height: 52px; border: 0; background: none; color: var(--text-3); text-decoration: none; font-size: 11px; font-weight: 500; border-radius: var(--r); position: relative; }
     .mtab span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .mtab .active { color: var(--accent); background: none; box-shadow: none; }
     .mtab .active :global(svg) { color: var(--accent); }
@@ -293,7 +315,7 @@
     .sheet-bg { display: block; position: fixed; inset: 0; background: oklch(14% 0.03 252 / 0.4); z-index: 40; animation: fade 0.2s ease; }
     .sheet { display: grid; gap: 14px; position: fixed; left: 8px; right: 8px; bottom: calc(68px + env(safe-area-inset-bottom)); z-index: 41; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 14px; box-shadow: var(--shadow); animation: rise 0.25s var(--ease); }
     .sheet-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-    .sheet-grid a { display: grid; justify-items: center; gap: 6px; padding: 12px 4px; border-radius: var(--r); color: var(--text-2); text-decoration: none; font-size: 12.5px; font-weight: 580; position: relative; background: var(--surface-2); }
+    .sheet-grid a { display: grid; justify-items: center; gap: 6px; padding: 12px 4px; border-radius: var(--r); color: var(--text-2); text-decoration: none; font-size: 12.5px; font-weight: 500; position: relative; background: var(--surface-2); }
     .sheet-grid a.active { color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
     .sheet-tools { display: flex; gap: 8px; flex-wrap: wrap; }
     .sheet-tools .btn { flex: 1; min-height: 40px; }

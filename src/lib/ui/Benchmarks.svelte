@@ -57,7 +57,7 @@
 <section class="card">
   <div class="card-h">
     <div><h2>{t('Se avessi investito in…')}</h2>
-      <p class="hint">{t('Gli stessi importi, negli stessi giorni dei tuoi acquisti e delle tue vendite, in un portafoglio modello. Senza commissioni né ribilanciamenti.')}</p></div>
+</div>
   </div>
   {#if loading}
     <div class="card-b muted">{t('Carico lo storico dei portafogli modello…')}</div>
@@ -111,16 +111,15 @@
 </section>
 
 <style>
-  .card-h p { margin-top: 4px; max-width: 80ch; }
   .wrap { display: grid; gap: 16px; padding: 14px 20px 18px; }
   .models { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
   @media (max-width: 900px) { .models { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-  .models button { display: grid; text-align: left; gap: 1px; border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 9px 12px; }
+  .models button { display: grid; text-align: left; gap: 1px; border: 1px solid var(--line); background: var(--surface); border-radius: var(--r); padding: 9px 12px; }
   .models button:hover { background: var(--surface-2); }
   .models button.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
   .models button:disabled { opacity: 0.55; }
   .nm { font-weight: 600; font-size: 13px; }
-  .v { font-size: 15px; font-weight: 640; }
+  .v { font-size: 15px; font-weight: 600; }
   .d { font-size: 12px; }
   .chart { position: relative; min-width: 0; }
   .lg { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12.5px; color: var(--text-2); margin-bottom: 6px; }

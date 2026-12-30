@@ -82,7 +82,7 @@
 </main>
 
 <style>
-  .lock { height: 100vh; display: grid; place-items: center; background: radial-gradient(1200px 600px at 50% -10%, color-mix(in oklab, var(--accent) 10%, transparent), transparent), var(--bg); }
+  .lock { height: 100vh; display: grid; place-items: center; background: var(--bg); }
   .box { width: min(400px, calc(100vw - 32px)); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 28px; display: grid; gap: 16px; box-shadow: var(--shadow); animation: rise 0.4s var(--ease); }
   .brand { display: flex; gap: 14px; align-items: center; }
   .brand h1 { font-size: 22px; }

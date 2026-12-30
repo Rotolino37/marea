@@ -40,8 +40,8 @@
   }
 </script>
 
-<header class="page"><div><h1>{t("Movimenti")}</h1><p class="muted">{t('{n} movimenti nel database. Se un tipo è sbagliato correggilo qui: i calcoli si aggiornano subito.', { n: all.length })}</p></div>
-  <button class="btn" onclick={() => (manualOpen = true)}><Icon name="plus" size={15} />{t('Aggiungi operazione')}</button></header>
+<header class="page"><h1>{t("Movimenti")}</h1>
+  <div class="btns"><button class="btn" onclick={() => (manualOpen = true)}><Icon name="plus" size={16} />{t('Aggiungi operazione')}</button><a class="btn primary" href="#/import"><Icon name="upload" size={16} />{t('Importa')}</a></div></header>
 <ManualTrade bind:open={manualOpen} />
 
 {#if !all.length}
@@ -85,7 +85,6 @@
 </Dialog>
 
 <style>
-  .page { margin-bottom: 20px; display: flex; gap: 16px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; } .page p { margin-top: 4px; font-size: 13.5px; }
   .filters { display: flex; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; align-items: center; }
   .filters input { width: 320px; }
   .grow { flex: 1; }

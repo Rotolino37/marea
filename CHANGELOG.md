@@ -1,5 +1,31 @@
 # Changelog
 
+## [2026.12.1-beta.17] - 2026-12-30
+
+- New interface.
+  - Top bar with search (Ctrl+K: securities, sections, commands, guide), account, currency, refresh, hide amounts and theme. The side menu shows the trading session as a scale from open to close.
+  - Overview: value, paid in, gain, estimated net and annual return next to the chart, positions in full width with every column. Returns and tax, and Compare, have their own tabs.
+  - Security page: faster chart with 50 and 200-day averages, your trades and your average price.
+  - Settings in tabs. Analysis, Markets and Plan use the same layout. Explanatory texts that repeated what the screen already says are gone.
+  - New typeface (IBM Plex Sans), one accent colour, light and dark themes redrawn, checked from 320 to 1440 px.
+- Guide inside the app, searchable, in five languages, with your own figures next to the explanations. The first-launch tour is shorter.
+- Assistant (Ctrl+J). Without a key it answers from the guide and from figures computed on the device. With an API key it uses the model you choose: 14 services, any OpenAI-compatible endpoint, Ollama and LM Studio.
+  - You decide what the model receives: nothing, percentages only (default) or full data.
+  - Every question carries fixed working rules: time split before fitting any scaler, log returns and volatility instead of raw prices, comparison with the persistence model, sources for news, no invented figures. Code that breaks these rules is flagged under the answer.
+  - On the server, requests pass through it to an allow-list of services; `MAREA_AI_HOSTS` adds your own.
+- News: "For you" ranks the stories that touch your holdings, including the companies inside your ETFs, and merges duplicates across outlets. The same ranking feeds the assistant. Sources can be switched off and RSS feeds added in Settings.
+- Analysis → Risk: volatility, maximum drawdown, typical bad day, correlations, share of risk against weight, and a walk-forward forecast test against "tomorrow equals today" with the likely range.
+- Security recognition weighs more clues together (prices, ISIN, name, accumulating or distributing, currency hedging, exchange, currency, TER, volume, listing date) and shows a confidence figure with the clues for and against. Changing any field by hand restarts the search at once and fills in only the fields you have not touched, in the import, in "Link" and in "Add trade".
+- Fixed calculations:
+  - trades recorded before a stock split are converted to today's shares, and later transactions no longer affect the value of an earlier date;
+  - positions in a currency without an exchange rate are left out instead of being counted as euros;
+  - the money-weighted return includes withdrawals, and the savings plan estimates tax on the real cost of what you already own;
+  - period returns start from the close before the period, and year to date from the last close of the previous year;
+  - yearly costs include trading fees; the weights read through the AI connector are no longer multiplied by 100.
+- Fixed imports: amounts with repeated thousands separators, impossible dates, files listed from newest to oldest, and a failed import no longer leaves partial data.
+- Fixed markets: holidays moved to the next weekday in London, the reopening day after a holiday, price history missing for newly linked securities, news feeds with old character encodings, and thousands separators missing on four-digit amounts.
+- Fixed on the server: the hourly DeepL limit was never applied. Fixed in the app: a backup file with an unexpected name could close Marea.
+
 ## [2026.12.1-beta.16] - 2026-12-03
 
 - New Analysis section, after Plan in the side menu (it can be moved or hidden like the others).

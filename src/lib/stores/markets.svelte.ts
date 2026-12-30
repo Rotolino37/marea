@@ -221,7 +221,7 @@ class Markets {
       const off = new Set((app.settings.news_off || '').split(',').filter(Boolean));
       const active = feeds.filter((f) => !off.has(f.id));
       if (!isLive()) { this.news = demoNews(); this.newsAt = Date.now(); return; }
-      const res = await feedBodies(active.map((f) => f.url));
+      const res = await feedBodies(active.map((f) => f.url)).catch((e) => active.map((f): FeedRes => ({ url: f.url, error: String((e as Error)?.message || e) })));
       const items: NewsItem[] = [], errors: Record<string, string> = {};
       for (const r of res) {
         const f = active.find((x) => x.url === r.url);
@@ -239,8 +239,9 @@ class Markets {
 
   mentions(symbol: string): number {
     const st = stockBySymbol.get(symbol);
-    const words = [st?.name.split(/[\s&.,]+/)[0], ...(ALIASES[symbol] || [])].filter((w): w is string => !!w && w.length >= 3);
+    const words = [(st?.name ?? this.watchlist.find((w) => w.symbol === symbol)?.name ?? '').split(/[\s&.,]+/)[0], ...(ALIASES[symbol] || [])].filter((w): w is string => !!w && w.length >= 3);
     if (symbol.length >= 3 && !/^(ON|ALL|NOW|LOW|MA|V|C|F|O|T|BA|GE|DE|MS)$/.test(symbol)) words.push(symbol);
+    if (!words.length) return 0;
     const re = new RegExp(`\\b(${words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})\\b`, 'i');
     const since = Date.now() - 2 * DAY;
     return this.news.filter((n) => n.date > since && re.test(n.title)).length;

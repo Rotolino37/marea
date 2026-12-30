@@ -4,14 +4,14 @@
   import Star from '../ui/Star.svelte';
   import { t, tk } from '../i18n/index.svelte';
   import { app } from '../stores/app.svelte';
-  import { calendarReturns, periodReturns, valueAt, fxSymbol } from '../core/engine';
+  import { calendarReturns, periodReturns, splitFactor, valueAt, fxSymbol } from '../core/engine';
   import { dateIt, dateTimeIt, money, num, pct, qty, tone } from '../core/format';
   import { exchangeOfSymbol, sessionState } from '../core/markets';
   import { KIND_LABEL, type Candle } from '../core/types';
   import { getCandles, intervalsFor, INTERVAL_LABEL, PERIODS, resolveInterval, type Interval, type Period } from '../market/service';
   import { pageUrl } from '../market/borsaitaliana';
   import Icon from '../ui/Icon.svelte';
-  import PriceChart, { type ChartType } from '../ui/PriceChart.svelte';
+  import PriceChart, { type ChartType, type Overlay } from '../ui/PriceChart.svelte';
   import { openExternal } from '../ui/external';
 
   let { key }: { key: string } = $props();
@@ -53,8 +53,17 @@
   const shown = $derived(shownCur === tradeCur ? candles : candles.map((c) => { const k = fx(c.t, tradeCur, shownCur); return { ...c, o: c.o * k, h: c.h * k, l: c.l * k, c: c.c * k }; }));
   const toShown = (eur: number, t: number | null = null) => eur * fx(t, 'EUR', shownCur);
   const avgShown = $derived(pos && pos.qty > 0 ? toShown(pos.avg) : null);
-  const markers = $derived((pos?.trades || []).map((t) => ({ t: Date.parse(t.date), side: t.kind as 'buy' | 'sell', price: toShown(Math.abs(t.amount) / (t.quantity || 1), Date.parse(t.date)), qty: t.quantity || 0 })));
+  const markers = $derived((pos?.trades || []).map((t) => ({ t: Date.parse(t.date), side: t.kind as 'buy' | 'sell', price: toShown(Math.abs(t.amount) / ((t.quantity || 1) * splitFactor(app.splits[sym ?? ''], t.date)), Date.parse(t.date)), qty: t.quantity || 0 })));
   const intraday = $derived(['5m', '15m', '1h'].includes(resolveInterval(period, interval)));
+
+  function sma(n: number): [string, number][] {
+    const out: [string, number][] = [];
+    let sum = 0;
+    hist.forEach(([d, v], i) => { sum += v; if (i >= n) sum -= hist[i - n][1]; if (i >= n - 1) out.push([d, (sum / n) * fx(Date.parse(d), tradeCur, shownCur)]); });
+    return out;
+  }
+  const averages = $derived(app.settings.chart_sma !== '0');
+  const overlays = $derived.by<Overlay[]>(() => (averages && resolveInterval(period, interval) === '1d' ? [{ label: t('Media 50'), color: '--c3', points: sma(50) }, { label: t('Media 200'), color: '--c4', points: sma(200) }] : []));
 
   const priceLocal = $derived(q?.price ?? (sym ? app.history[sym]?.at(-1)?.[1] : null) ?? null);
   const change = $derived(q?.price != null && q.prevClose ? q.price - q.prevClose : null);
@@ -82,7 +91,7 @@
         {#if inst?.isin}<span class="tag num">{inst.isin}</span>{/if}
         {#if inst?.type}<span class="tag">{inst.type}</span>{/if}
         {#if !inst}<a class="tag warn" href="#/instruments">{t("Da collegare a una borsa")}</a>{/if}
-        {#if sym}<button class="btn sm" onclick={() => markets.openSheet(sym!, pos!.name, /azion|equity|stock/i.test(inst?.type || '') ? 'stock' : 'fund')}><Icon name="info" size={14} />{t("Scheda e fondamentali")}</button>{/if}
+        {#if sym}<button class="btn sm" onclick={() => markets.openSheet(sym!, pos!.name, /azion|equity|stock/i.test(inst?.type || '') ? 'stock' : 'fund')}><Icon name="info" size={14} />{t("Fondamentali")}</button>{/if}
       </div>
     </div>
     <div class="quote">
@@ -100,10 +109,11 @@
           {#each CT as [k, l, ic]}<button aria-pressed={type === k} onclick={() => (type = k)} title={t(l)}><span class="ib"><Icon name={ic} size={15} />{t(l)}</span></button>{/each}
         </div>
         <div class="seg periods" role="group" aria-label={t("Periodo")}>
-          {#each PERIODS as p}<button aria-pressed={period === p} onclick={() => { period = p; if (!intervalsFor(p).includes(interval)) interval = 'auto'; }}>{p}</button>{/each}
+          {#each PERIODS as p}<button aria-pressed={period === p} onclick={() => { period = p; if (!intervalsFor(p).includes(interval)) interval = 'auto'; }}>{t(p)}</button>{/each}
         </div>
         <label class="sr" for="iv">{t("Intervallo")}</label>
         <select id="iv" bind:value={interval}>{#each intervalsFor(period) as i}<option value={i}>{i === 'auto' ? t('Auto ({x})', { x: t(INTERVAL_LABEL[resolveInterval(period, 'auto')]) }) : t(INTERVAL_LABEL[i])}</option>{/each}</select>
+        <button class="btn sm ghost" aria-pressed={averages} onclick={() => app.saveSetting('chart_sma', averages ? '0' : '1')}>{t('Medie')}</button>
         {#if curOptions.length > 1}
           <div class="seg" role="group" aria-label={t("Valuta del grafico")}>
             {#each curOptions as c}<button aria-pressed={shownCur === c} onclick={() => (viewCur = c)}>{c}</button>{/each}
@@ -113,12 +123,11 @@
       {#if error}
         <div class="msg"><Icon name="alert" />{t('Grafico non disponibile: {e}', { e: error })}</div>
       {:else}
-        <div class:dim={loading}><PriceChart candles={shown} {type} currency={shownCur} {intraday} avg={avgShown} {markers} height={440} /></div>
+        <div class:dim={loading}><PriceChart candles={shown} {type} currency={shownCur} {intraday} avg={avgShown} {markers} {overlays} height={460} /></div>
       {/if}
       <p class="note">
         {#if shownCur !== tradeCur}{t('Prezzi convertiti da {a} a {b} al cambio di ogni giorno.', { a: tradeCur, b: shownCur })} {/if}
         {#if fundCur && fundCur !== tradeCur}{t('Il fondo è denominato in {f} ma lo compri in {c}: il prezzo in {c} include l’andamento del cambio.', { f: fundCur, c: tradeCur })} {/if}
-        {t("Triangoli: i tuoi acquisti e vendite. Linea tratteggiata: il tuo prezzo medio.")}
       </p>
     </section>
 
@@ -160,7 +169,7 @@
       <section class="card">
         <div class="card-h"><h2>{t("Rendimenti")}</h2><span class="hint">{t('Prezzo in {c}, chiusure giornaliere', { c: tradeCur })}</span></div>
         <div class="card-b rets">
-          {#each pr as r}<div><span>{r.label}</span><b class="num {tone(r.value)}">{r.value == null ? '–' : pct(r.value)}</b></div>{/each}
+          {#each pr as r}<div><span>{t(r.label)}</span><b class="num {tone(r.value)}">{r.value == null ? '–' : pct(r.value)}</b></div>{/each}
         </div>
       </section>
       <section class="card">
@@ -188,7 +197,7 @@
 {/if}
 
 <style>
-  .back { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); text-decoration: none; font-size: 13.5px; font-weight: 550; margin-bottom: 14px; padding: 4px 8px 4px 4px; border-radius: 7px; }
+  .back { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); text-decoration: none; font-size: 13.5px; font-weight: 500; margin-bottom: 14px; padding: 4px 8px 4px 4px; border-radius: 7px; }
   .back:hover { background: var(--surface-2); color: var(--text); }
   .pad { padding: 28px; display: grid; gap: 8px; }
   .head { display: flex; justify-content: space-between; gap: 24px; align-items: flex-start; margin-bottom: 18px; flex-wrap: wrap; }
@@ -197,8 +206,8 @@
   .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
   .chips a { text-decoration: none; }
   .quote { text-align: right; display: grid; gap: 3px; justify-items: end; }
-  .px { font-size: 36px; font-weight: 680; letter-spacing: -0.03em; line-height: 1.1; }
-  .chg { font-size: 15px; font-weight: 620; }
+  .px { font-size: 36px; font-weight: 600; letter-spacing: -0.03em; line-height: 1.1; }
+  .chg { font-size: 15px; font-weight: 600; }
   .state { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--text-2); margin-top: 4px; }
   .src { font-size: 12px; color: var(--text-3); }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); }
@@ -216,14 +225,14 @@
   .kv > div { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
   .kv > div:last-child { border-bottom: 0; }
   .kv span { color: var(--text-2); }
-  .kv b { font-weight: 580; text-align: right; }
+  .kv b { font-weight: 500; text-align: right; }
   .kv .wrap { font-weight: 500; font-size: 12px; color: var(--text-2); max-width: 170px; }
   .links { padding-top: 0; }
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-bottom: 18px; align-items: start; }
   .rets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--line); padding: 0; margin: 16px 20px 20px; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
   .rets > div { background: var(--surface); padding: 12px; display: grid; gap: 4px; }
   .rets span { font-size: 12px; color: var(--text-3); }
-  .rets b { font-size: 16px; font-weight: 640; }
+  .rets b { font-size: 16px; font-weight: 600; }
   .years { display: grid; gap: 8px; }
   .yr { display: grid; grid-template-columns: 44px 1fr 64px; align-items: center; gap: 10px; font-size: 13px; }
   .yr b { text-align: right; font-weight: 600; }

@@ -1,3 +1,4 @@
+import { logitOf, priceEvidence, traits, validIsin, weigh, type Signal } from './evidence';
 import { checkTrades, decide, expandAlias, knownAlias, nameFit, type Bar, type NameFit, type Scored, type TradePoint } from './recognize';
 import type { Tx } from './types';
 
@@ -22,10 +23,12 @@ export interface Alternative { symbol: string; name: string; matched: number; to
 export interface Suggestion {
   alias: string; symbol: string; name: string; isin: string | null; fund: string | null; type: string | null;
   matched: number; total: number; avgDev: number; confident: boolean; source: 'known' | 'search';
-  currency: string | null; shift: number; alternatives: Alternative[];
+  currency: string | null; shift: number; alternatives: Alternative[]; ter: number | null; confidence: number; signals: Signal[];
 }
 
-export interface Ctx { prefer: string[]; acct: string; today?: string; shifts?: number[]; log?: (m: string) => void }
+export interface Hints { isin?: string | null; symbol?: string | null; suffix?: string | null; name?: string | null; currency?: string | null; ter?: number | null }
+
+export interface Ctx { prefer: string[]; acct: string; today?: string; shifts?: number[]; hints?: Hints; exchange?: string | null; log?: (m: string) => void }
 
 const EUR_SUFFIX = ['.MI', '.DE', '.F', '.PA', '.AS', '.BR', '.MC', '.VI', '.SG', '.DU', '.MU', '.HM', '.BE', '.LS', '.IR', '.HE', '.AT'];
 const MIL_VENUES = /^(ETFP|ETCP|MTAA|XMIL|MTA|EXM|BIT)$/;
@@ -62,11 +65,17 @@ export async function identify(rawNet: Net, alias: string, trades: Tx[], ctx: Ct
   const net = traced(rawNet, log);
   const pts = tradePoints(trades);
   if (!pts.length) { log('nessuna operazione con quantità'); return null; }
-  const isin = trades.find((t) => t.isin)?.isin || alias.match(/\b[A-Z]{2}[A-Z0-9]{9}\d\b/)?.[0] || null;
-  const known = knownAlias(alias);
-  const e = expandAlias(alias);
+  const hints = ctx.hints || {};
+  const isin = hints.isin || [...trades.map((t) => t.isin), alias.match(/\b[A-Z]{2}[A-Z0-9]{9}\d\b/)?.[0]].find((x) => validIsin(x)) || null;
+  const alone = !!isin && !hints.name && alias.trim().toUpperCase() === isin.toUpperCase();
+  const known = Object.values(hints).some((v) => v != null && v !== '') ? null : knownAlias(alias);
+  const e = expandAlias(alone ? '' : hints.name || alias);
+  const venue = hints.suffix ?? ctx.exchange ?? null;
   const acct = trades[0].currency || ctx.acct || 'EUR';
-  const prefer = ctx.prefer.length ? ctx.prefer : ['.MI'];
+  const base0 = ctx.prefer.length ? ctx.prefer : ['.MI'];
+  const prefer = hints.suffix != null ? [hints.suffix] : base0;
+  const facts = { alias: traits(hints.name || alias), isin, exchange: venue, prefer, currency: hints.currency ?? null, ter: hints.ter ?? null, hasName: e.concepts.length > 0 || !!e.issuer };
+  const ters = new Map<string, number>();
   const eurLike = acct === 'EUR';
   const tierOf = (s: string) => (prefer.includes(suffixOf(s)) ? 0 : eurLike && EUR_SUFFIX.includes(suffixOf(s)) ? 1 : suffixOf(s) === '=' ? 9 : 2);
   const fitOf = (names: string[]): NameFit => names.map((n) => nameFit(e, n))
@@ -77,12 +86,16 @@ export async function identify(rawNet: Net, alias: string, trades: Tx[], ctx: Ct
   const add = (h: Hit, source: 'known' | 'search' = 'search') => {
     const type = (h.type || '').toUpperCase();
     if (!FUND_TYPES.has(type) || !h.symbol) return;
+    if (hints.symbol && h.symbol !== hints.symbol) return;
+    if (hints.isin && h.isin && h.isin.toUpperCase() !== hints.isin.toUpperCase()) return;
     const cur = pool.get(h.symbol);
     const names = [...new Set([...(cur?.names || []), h.name].filter(Boolean))];
     const hit: Hit = { ...(cur?.hit || h), type: cur?.hit.type || type, isin: cur?.hit.isin ?? h.isin ?? null, fund: cur?.hit.fund ?? h.fund ?? null, price: cur?.hit.price ?? h.price };
     pool.set(h.symbol, { hit, names, fit: fitOf(names), source: cur?.source === 'known' || source === 'known' ? 'known' : 'search' });
   };
-  const good = (c: Cand) => c.fit.issuerOk && c.fit.coverage >= 0.5;
+  const byIsin = (c: Cand) => !!isin && c.hit.isin?.toUpperCase() === isin.toUpperCase();
+  const allowed = (c: Cand) => (hints.suffix == null || suffixOf(c.hit.symbol) === hints.suffix) && (!hints.isin || byIsin(c));
+  const good = (c: Cand) => byIsin(c) || !!hints.symbol || (c.fit.issuerOk && c.fit.coverage >= 0.5);
 
   const last = pts.reduce((a, b) => (a.date > b.date ? a : b));
   const first = pts.reduce((a, b) => (a.date < b.date ? a : b));
@@ -125,7 +138,7 @@ export async function identify(rawNet: Net, alias: string, trades: Tx[], ctx: Ct
   const scored: (Scored & { cand: Cand; currency: string | null })[] = [];
   const tried = new Set<string>();
   const verify = async (list: Cand[]) => {
-    const todo = list.filter((c) => !tried.has(c.hit.symbol));
+    const todo = list.filter((c) => !tried.has(c.hit.symbol) && allowed(c));
     for (const c of todo) tried.add(c.hit.symbol);
     for (let i = 0; i < todo.length; i += 4) {
       await Promise.all(todo.slice(i, i + 4).map(async (c) => {
@@ -137,13 +150,19 @@ export async function identify(rawNet: Net, alias: string, trades: Tx[], ctx: Ct
         const fit = fitOf(h.name ? [h.name, ...c.names] : c.names);
         const name = h.name && h.name.length >= (c.hit.name || '').length ? h.name : c.hit.name || h.name || c.hit.symbol;
         log(`  ${c.hit.symbol} ${h.currency ?? ''} prezzi ${check.matched}/${check.total}${check.missing ? ` (senza dati ${check.missing})` : ''} T+${check.shift} nome ${Math.round(fit.coverage * 100)}%${fit.issuerOk ? '' : ' emittente diverso'} · ${name}`);
-        scored.push({ symbol: c.hit.symbol, name, check, tier: tierOf(c.hit.symbol), fit, cand: c, currency: h.currency });
+        const signals = weigh(facts, {
+          suffix: suffixOf(c.hit.symbol), names: [...new Set([h.name, ...c.names].filter((x): x is string => !!x))], isin: c.hit.isin ?? null, fund: c.hit.fund ?? null, ter: ters.get(c.hit.isin ?? '') ?? null,
+          fit, prices: priceEvidence(pts, h.bars, check.shift, { splits: h.splits, fx }), matched: check.matched, judged: check.total - check.missing,
+        });
+        const logit = logitOf(signals);
+        log(`    indizi ${signals.map((x) => `${x.key} ${x.weight > 0 ? '+' : ''}${x.weight.toFixed(1)}`).join(', ')} = ${logit.toFixed(1)}`);
+        scored.push({ symbol: c.hit.symbol, name, check, tier: tierOf(c.hit.symbol), fit, cand: c, currency: h.currency, signals, logit });
       }));
     }
   };
 
   const screen = async (list: Cand[], keep: number): Promise<Cand[]> => {
-    const fresh = list.filter((c) => !tried.has(c.hit.symbol));
+    const fresh = list.filter((c) => !tried.has(c.hit.symbol) && allowed(c));
     if (fresh.length <= keep) return fresh;
     const span = (Date.parse(today) - Date.parse(first.date)) / 3.156e10;
     const range = span > 4.5 ? '10y' : span > 1.8 ? '5y' : '2y';
@@ -159,11 +178,11 @@ export async function identify(rawNet: Net, alias: string, trades: Tx[], ctx: Ct
         out.push({ c, r: n ? k.matched / n : 0.5, dev: k.avgDev });
       }
     }
-    return out.filter((x) => x.r >= 0.5).sort((a, b) => b.r - a.r || a.dev - b.dev || b.c.fit.coverage - a.c.fit.coverage).slice(0, keep).map((x) => x.c);
+    return out.filter((x) => x.r >= 0.5 || byIsin(x.c)).sort((a, b) => +byIsin(b.c) - +byIsin(a.c) || b.r - a.r || a.dev - b.dev || b.c.fit.coverage - a.c.fit.coverage).slice(0, keep).map((x) => x.c);
   };
 
   const result = (): Suggestion | null => {
-    const { best, confident, alternatives } = decide(scored);
+    const { best, confident, confidence, alternatives } = decide(scored, !hints.symbol);
     if (!best) return null;
     const s = scored.find((x) => x.symbol === best.symbol)!;
     const type = s.cand.hit.type;
@@ -172,18 +191,19 @@ export async function identify(rawNet: Net, alias: string, trades: Tx[], ctx: Ct
       alias, symbol: best.symbol, name: best.name, isin: isKnown ? known!.isin : s.cand.hit.isin || isin, fund: isKnown ? known!.fund : s.cand.hit.fund ?? null,
       type: type === 'EQUITY' ? 'Azione' : type === 'ETF' ? 'ETF' : type === 'MUTUALFUND' ? 'Fondo' : type,
       matched: best.check.matched, total: best.check.total, avgDev: best.check.avgDev, confident, source: s.cand.source, currency: s.currency, shift: best.check.shift,
+      ter: ters.get(s.cand.hit.isin ?? '') ?? null, confidence, signals: best.signals ?? [],
       alternatives: alternatives.map((a) => ({ symbol: a.symbol, name: a.name, matched: a.check.matched, total: a.check.total, avgDev: a.check.avgDev })),
     };
   };
   const done = () => { const r = result(); if (r?.confident) log(`→ ${r.symbol}`); return r?.confident ? r : null; };
   const ordered = (tier: number) => [...pool.values()]
-    .filter((c) => tierOf(c.hit.symbol) === tier && plausible(c) && c.fit.issuerOk && (c.source === 'known' || c.fit.coverage >= 0.34))
-    .sort((a, b) => +(b.source === 'known') - +(a.source === 'known') || b.fit.coverage - a.fit.coverage || b.fit.score - a.fit.score);
+    .filter((c) => tierOf(c.hit.symbol) === tier && (byIsin(c) || !!hints.symbol || (plausible(c) && c.fit.issuerOk && (c.source === 'known' || c.fit.coverage >= 0.34))))
+    .sort((a, b) => +byIsin(b) - +byIsin(a) || +(b.source === 'known') - +(a.source === 'known') || b.fit.coverage - a.fit.coverage || b.fit.score - a.fit.score);
   const round = async (keep0: number, keep1: number) => {
     await verify(await screen(ordered(0).slice(0, 40), keep0));
     let r = done();
     if (r) return r;
-    for (const t of e.issuer ? [1] : [1, 2]) { await verify(await screen(ordered(t).slice(0, 30), keep1)); r = done(); if (r) return r; }
+    for (const t of e.issuer && !isin ? [1] : [1, 2]) { await verify(await screen(ordered(t).slice(0, 30), keep1)); r = done(); if (r) return r; }
     return null;
   };
 
@@ -194,7 +214,30 @@ export async function identify(rawNet: Net, alias: string, trades: Tx[], ctx: Ct
     if (r) return r;
   }
 
-  if (isin) for (const h of await net.search(isin).catch(() => [] as Hit[])) add({ ...h, isin });
+  if (hints.symbol) {
+    add({ symbol: hints.symbol, name: hints.name || '', exchange: '', type: 'ETF', price: null, isin: hints.isin ?? null });
+    const c = pool.get(hints.symbol);
+    if (c) { await verify([c]); const r = done() ?? result(); if (r) { log(`→ ${r.symbol}`); return r; } }
+    return null;
+  }
+  if (isin) {
+    const [hits, listed, venues] = await Promise.all([
+      net.search(isin).catch(() => [] as Hit[]),
+      prefer.includes('.MI') && net.listed ? net.listed(isin).catch(() => [] as Listed[]) : Promise.resolve([] as Listed[]),
+      net.listings ? net.listings(isin).catch(() => [] as Listing[]) : Promise.resolve([] as Listing[]),
+    ]);
+    for (const h of hits) add({ ...h, isin });
+    const row = listed.find((r) => r.isin === isin && MIL_VENUES.test(r.mic));
+    const code = row && net.listedCode ? await net.listedCode(row).catch(() => null) : null;
+    if (code?.ter != null) ters.set(isin, code.ter);
+    const label = hits.find((h) => h.name)?.name || row?.name || '';
+    if (row && code) add({ symbol: `${code.code}.MI`, name: row.name, exchange: 'MIL', type: /^(ETFP|ETCP)$/.test(row.mic) ? 'ETF' : 'EQUITY', price: null, isin, fund: code.fund });
+    for (const l of venues) {
+      const suf = MIC_SUFFIX[l.mic];
+      if (suf && l.ticker && l.ticker !== '-') add({ symbol: l.ticker + suf, name: label, exchange: l.mic, type: 'ETF', price: null, isin, fund: code?.fund ?? null });
+    }
+    log(`ISIN ${isin}: ${[...pool.values()].filter(byIsin).map((c) => c.hit.symbol).join(' ') || '-'}`);
+  }
   const tick = alias.trim();
   if (/^[A-Z0-9]{1,6}(\.[A-Z]{1,3})?$/.test(tick)) for (const h of await net.search(tick).catch(() => [] as Hit[])) add(h);
   const qs = e.queries;
@@ -230,6 +273,7 @@ export async function identify(rawNet: Net, alias: string, trades: Tx[], ctx: Ct
     for (const { r } of ranked) {
       const code = net.listedCode ? await net.listedCode(r).catch(() => null) : null;
       log(`borsa ${r.isin} ${r.name}: ${code?.code ?? '-'}`);
+      if (code?.ter != null) ters.set(r.isin, code.ter);
       if (code) add({ symbol: `${code.code}.MI`, name: r.name, exchange: 'MIL', type: /^(ETFP|ETCP)$/.test(r.mic) ? 'ETF' : 'EQUITY', price: null, isin: r.isin, fund: code.fund });
     }
   }

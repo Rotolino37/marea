@@ -27,7 +27,7 @@
 Your broker shows a balance. Marea shows the whole story: every deposit, every purchase, the average cost of each position, the gain before and after tax, and how each ETF moved on the exchange where you hold it. Everything is computed on your computer from your own statements. There is no account to create, nothing is uploaded, and the database is a single file you own.
 
 <p align="center">
-  <img src="docs/media/demo.gif" alt="Marea in use: hovering the portfolio chart, opening a security, switching to candlesticks and to USD" width="900">
+  <img src="docs/media/demo.gif" alt="Marea in use: hovering the portfolio chart, finding a security with Ctrl+K, switching to candlesticks and asking the assistant about risk" width="900">
 </p>
 
 ## Features
@@ -38,7 +38,8 @@ Your broker shows a balance. Marea shows the whole story: every deposit, every p
 - Rows that are pending or cancelled are left out until they are final.
 - When a group of rows is ambiguous (a card payment, an unknown transaction type), Marea asks you once and remembers your answer for the next import of that format.
 - Every import can be undone.
-- Securities are recognised automatically, even when the statement only has the bank's abbreviated name and no exchange. Marea expands the abbreviation, searches Yahoo Finance, Borsa Italiana's register and justETF, requires the issuer and index in the name to match, then checks every trade against that day's real low and high on each candidate listing, allowing for fees, settlement-date booking and currency conversion. Only a listing where your trades match is proposed, with "N of N trades match" next to it; when more than one fits, the alternatives are listed, and nothing is linked until you confirm.
+- Securities are recognised automatically, even when the statement only has the bank's abbreviated name and no exchange. Marea expands the abbreviation, searches Yahoo Finance, Borsa Italiana's register and justETF, and weighs every clue together: ISIN, issuer and index in the name, accumulating or distributing, currency hedging, exchange, currency, TER, traded volume, listing date, and above all your trades against each day's real low and high, allowing for fees, settlement-date booking and currency conversion. The result is a confidence figure with the clues that support or contradict it. Alternatives are listed, and nothing is linked until you confirm.
+- Every field stays editable. Change the exchange, ticker, ISIN, name or TER and the search restarts at once with your value locked, filling in only the fields you have not touched. "Automatic" releases them.
 
 **Prices from the right exchange**
 - Each holding is linked to a listing: XD9U on Borsa Italiana, VWCE on Xetra, AAPL on Nasdaq. You choose the exchange where you bought it; Marea suggests listings by ISIN or name.
@@ -58,7 +59,7 @@ Your broker shows a balance. Marea shows the whole story: every deposit, every p
 - Markets: US stocks with the analyst consensus (Strong Buy to Sell), price target and market cap, filtered by rating or by "in the news"; commodities by group; 18 sectors with a short description. A ticker tape on top, trending stocks or your own list.
 - A watchlist for anything you want to follow without owning it: stocks, ETFs and commodities, added with a star, with price alerts.
 - A profile for every instrument: chart, key statistics, analyst recommendations and price targets, upcoming results and dividends, company profile, and for ETFs the cost (TER), top holdings and sectors.
-- News from the main financial publications, in every language, with filters by source and language, and one-click translation into your language: on device (Bergamot) or with your own DeepL API key. Articles open in your browser.
+- News from the main financial publications, in every language. **For you** ranks the stories that touch what you own, including the companies inside your ETFs, by relevance, weight, topic and age, and merges the same story from several outlets; **All** is the full list. Sources can be switched off and RSS feeds added. One-click translation into your language: on device (Bergamot) or with your own DeepL API key. Articles open in your browser.
 
 **Know what to buy with your next €400**
 - "Invest an amount" opens a three-step window: pick your holdings (and any new ETF or stock by ISIN or ticker), enter the amount, the fee per order and the weights, and Marea tells you how many shares to buy of each.
@@ -89,7 +90,20 @@ Your broker shows a balance. Marea shows the whole story: every deposit, every p
 - One click hides every amount, for screen sharing.
 - Automatic backups to a folder of your choice, for example OneDrive or a NAS; they stay encrypted when your data is.
 
-**Ask your AI assistant, locally**
+**An assistant that knows the app and your numbers**
+- Open it with Ctrl+J from any screen. Without any key it answers from the built-in guide (every function of the app, in five languages) and from figures computed on your device: performance, costs, taxes, risk, missing data, news on your holdings.
+- Connect an AI model and it answers open questions too: Anthropic, OpenAI, Google, Mistral, OpenRouter, Groq, DeepSeek, xAI, Cohere, Together, Perplexity, Cerebras, Fireworks, Hugging Face, any OpenAI-compatible service, or Ollama and LM Studio on your own machine. You choose what it receives: nothing, percentages only (default) or full data.
+- Every question goes out with fixed working rules: split a series by time before fitting any scaler, use log returns and volatility instead of raw prices, compare every forecast with "tomorrow equals today", cite the news it uses, never invent a figure. If the model proposes code that breaks these rules, a warning appears under the answer.
+
+<p align="center">
+  <img src="docs/media/assistant.png" alt="Risk analysis with the assistant showing an out-of-sample forecast test" width="900">
+</p>
+
+**Risk, measured**
+- Analysis → Risk shows annual and current volatility, maximum drawdown, a typical bad day, diversification benefit, correlations, and how much each holding adds to total risk compared with its weight.
+- A walk-forward test on each security says whether its direction was predictable out of sample, and gives the likely range over a day, a week and a month.
+
+**Connect Claude Desktop and other MCP clients**
 - An optional MCP connector lets assistants on your computer (Claude Desktop, LM Studio, any MCP client) read your portfolio: summary, positions, transactions with filters, performance and a savings-plan simulation. It is off by default, read-only, and runs as `marea --mcp` on your machine; Settings adds it to Claude Desktop with one click.
 
 <p align="center">
@@ -97,19 +111,20 @@ Your broker shows a balance. Marea shows the whole story: every deposit, every p
 </p>
 
 **A full page for every security**
-- Area, line, candlestick and OHLC bar charts, periods from 1 day to max, intraday to monthly intervals, volume, and a crosshair readout.
+- Area, line, candlestick and OHLC bar charts, periods from 1 day to max, intraday to monthly intervals, volume, 50 and 200-day averages, and a crosshair readout.
 - Your average price as a line on the chart and each of your purchases and sales as a marker.
 - Trading currency versus fund currency: an ETF quoted in EUR on Borsa Italiana but denominated in USD shows both, and the chart can switch currency.
 - Returns over 1, 3 and 6 months, year to date, 1, 3 and 5 years, plus one bar per calendar year.
 
 **Made to be used every day**
-- A guided tour on first launch. It appears only once, updates included; you can replay it from the help button.
+- Ctrl+K finds securities, sections, commands and guide entries. Alt+1…9 opens the sections, Alt+R refreshes prices, Alt+H hides the amounts.
+- A searchable guide inside the app, with your own figures next to the explanations, and a short tour on first launch.
 - Five languages: Italian, English, French, German and Spanish. Marea follows the Windows display language and falls back to English; you can override it in Settings.
 - Light and dark themes, a printable report (save as PDF from the print dialog), and keyboard navigation throughout.
 - Automatic update check: when a new version is published, Marea shows what changed and on Windows installs it with one click, then reopens.
 
 <p align="center">
-  <img src="docs/media/import.png" alt="Import review: an ambiguous group of rows waiting for confirmation" width="440">
+  <img src="docs/media/import.png" alt="Import review: transactions grouped by type before saving" width="440">
   <img src="docs/media/security-dark.png" alt="Security page in dark theme" width="440">
 </p>
 
@@ -160,6 +175,7 @@ Marea also runs as a small server on your NAS, homelab or VPS. You open it in a 
   - The pages use a strict Content Security Policy, and no outside scripts, fonts or trackers are loaded.
   - Failed sign-ins are rate-limited by IP, and an account is locked after 5 failed attempts.
   - The server fetches prices only from Yahoo Finance and Borsa Italiana. It fetches news only from the listed publications, never from addresses on your local network.
+  - If a user connects an AI model, the question and the data they chose to share pass through the server on their way to that service. They are not stored or logged. Only the built-in services are allowed, plus the hosts in `MAREA_AI_HOSTS`. The API key is kept inside the user's encrypted portfolio.
 - **Backups.** A daily encrypted copy of the whole data folder goes to `backups/`, and the last 14 are kept.
 - **Weekly email (opt-in).** If the admin configures a mail server, each user can turn on a weekly summary email. Only while it is on, the app sends the server a short portfolio summary (securities, quantities, average prices, cash) so the server can price it and write the email; transactions stay end-to-end encrypted. Turning it off deletes the summary from the server.
 
@@ -184,7 +200,7 @@ Then follow the steps in the browser:
 4. **Invite your user.** In **Users → Invite a user**, enter your username and create the link. Open it on your phone (scan the QR code) or in another browser. Choose your password, register the authenticator app and save the recovery code.
 5. **Start using Marea.** Import your statements, from the phone or from a computer.
 
-Image tags: `ghcr.io/rotolino37/marea:latest` is the latest stable release, `:beta` also gets betas, and `:2026.12.1-beta.16` pins an exact version.
+Image tags: `ghcr.io/rotolino37/marea:latest` is the latest stable release, `:beta` also gets betas, and `:2026.12.1-beta.17` pins an exact version.
 
 ```bash
 docker compose pull && docker compose up -d                                     # update
@@ -262,8 +278,9 @@ Don't expose Marea to the internet without HTTPS. If you need access from outsid
 | `MAREA_PUBLIC_URL` | | Public address, used in invite links |
 | `MAREA_MASTER_KEY_FILE` | `<data>/master.key` | Master key file, for example a Docker secret (32 bytes, base64 or hex) |
 | `MAREA_MAX_VAULT_MB` | `64` | Size limit of one portfolio |
+| `MAREA_AI_HOSTS` | | Extra AI services users may connect, as `host:port` separated by commas, for example `192.168.1.20:11434` for Ollama |
 
-The admin console's **Settings** tab sets the inactivity lock, the session length, how many daily copies to keep and whether users may add their own news feeds. The same tab holds the **mail server** (SMTP host, port, TLS or STARTTLS, user, password, sender) with a test button; each user then picks address and weekday under Settings → Weekly email. Emails go out from 8 am server time (set `TZ` on the container to your time zone).
+The admin console's **Settings** tab sets the inactivity lock, the session length, how many daily copies to keep and whether users may add their own news feeds. The same tab holds the **mail server** (SMTP host, port, TLS or STARTTLS, user, password, sender) with a test button; each user then picks address and weekday under Settings → Email. Emails go out from 8 am server time (set `TZ` on the container to your time zone).
 
 ### Backup and restore
 
@@ -287,6 +304,7 @@ The admin console's **Settings** tab sets the inactivity lock, the session lengt
 - With encryption on, the folder holds `vault.json` (the data key, wrapped by your password with PBKDF2-SHA256 and by the recovery code) and `marea.db.enc` (AES-256-GCM). The unencrypted database and its old copies are overwritten and deleted when you turn encryption on.
 - Before any database schema change, Marea copies the file to the `backups` folder next to it.
 - The only network requests go to the price sources (Yahoo Finance, Borsa Italiana) for the symbols you hold, follow or open in Markets, to the news feeds of the publications listed in News, to GitHub to check for a new version, and, only if you use translation, to Mozilla's model storage (one-time download) or to DeepL with your own key, and, while recognising imported securities, to Borsa Italiana and justETF. No analytics, no telemetry.
+- If you connect an AI model, each question is sent to that service together with the data you allow (nothing, percentages only, or full data), the matching guide entries and the relevant headlines. Transaction descriptions, account names and API keys of other services are never included. Without a model, the assistant works on the device.
 - The AI connector, when you turn it on, writes `mcp-snapshot.json` next to the database (not available with encryption on, since it would be an unencrypted copy). The connector reads only that file and never writes. What the assistant then sends to its own model is up to the assistant you use.
 
 ## Development
@@ -307,6 +325,7 @@ MAREA_DATA=./data MAREA_TLS=off npm run server   # local server on http://localh
 ```
 src/lib/core      parsing, column detection, classification, cost-basis engine, exchange calendar
 src/lib/data      SQLite schema, versioned migrations, queries
+src/lib/assistant guide in five languages, AI services, working rules, live facts
 src/lib/market    price providers (Borsa Italiana, Yahoo Finance) and simulated data for the preview
 src/lib/views     screens
 src/lib/i18n      dictionaries (Italian phrases are the keys)
@@ -331,4 +350,4 @@ Marea is a personal tracking tool, not financial or tax advice. Average cost and
 
 ## License
 
-[MIT](LICENSE) © 2026 Marco Saggia. Interface font: [Inter](https://rsms.me/inter/) (SIL Open Font License).
+[MIT](LICENSE) © 2026 Marco Saggia. Interface font: [IBM Plex Sans](https://www.ibm.com/plex/) (SIL Open Font License). Price charts: [TradingView Lightweight Charts](https://www.tradingview.com/) (Apache 2.0).

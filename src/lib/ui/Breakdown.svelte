@@ -48,9 +48,9 @@
 <style>
   .rows > div { display: flex; justify-content: space-between; gap: 16px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 13.5px; }
   .rows > div span { color: var(--text-2); }
-  .rows > div b { font-weight: 560; white-space: nowrap; }
+  .rows > div b { font-weight: 500; white-space: nowrap; }
   .rows > div.tot { border-top: 1px solid var(--line-2); border-bottom: 0; padding-top: 12px; margin-top: 2px; }
-  .rows > div.tot span, .rows > div.tot b { color: var(--text); font-weight: 650; }
+  .rows > div.tot span, .rows > div.tot b { color: var(--text); font-weight: 600; }
   .rows > div:last-child { border-bottom: 0; }
   .sec { font-size: 12px; font-weight: 600; color: var(--text-3); margin: 16px 0 2px; }
   .bd { container-type: inline-size; }

@@ -285,16 +285,16 @@
   .tags b { color: var(--text); font-size: 13px; }
   .tags span { padding: 1px 8px; border-radius: 99px; background: var(--surface-2); border: 1px solid var(--line); }
   .px { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
-  .px b { font-size: 32px; font-weight: 680; letter-spacing: -0.02em; }
+  .px b { font-size: 32px; font-weight: 600; letter-spacing: -0.02em; }
   .px span { font-size: 14px; font-weight: 600; }
   .blk { display: grid; gap: 10px; align-content: start; min-width: 0; }
-  h3 { font-size: 14px; font-weight: 650; }
+  h3 { font-size: 14px; font-weight: 600; }
   .ch-h { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; font-weight: 600; }
   .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 22px; align-items: start; }
   .kv { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0; margin: 0; font-size: 13px; }
   .kv dt, .kv dd { padding: 7px 0; border-bottom: 1px solid var(--line); margin: 0; }
   .kv dt { color: var(--text-2); }
-  .kv dd { text-align: right; font-weight: 560; }
+  .kv dd { text-align: right; font-weight: 500; }
   .r52 { display: grid; gap: 6px; }
   .bar { position: relative; height: 6px; border-radius: 99px; background: linear-gradient(90deg, color-mix(in oklab, var(--loss) 45%, var(--surface-3)), var(--surface-3), color-mix(in oklab, var(--gain-line) 50%, var(--surface-3))); }
   .bar i { position: absolute; top: -4px; width: 4px; height: 14px; margin-left: -2px; border-radius: 2px; background: var(--text); }

@@ -1,6 +1,6 @@
 import { classifyText, groupKey, isPendingStatus, ISIN_RX, kindFromType } from './classify';
 import { adjacentCurrency, type Mapping } from './detect';
-import { detectDecimal, detectMDY, norm, parseDate, parseNum, type Cell, type DecimalStyle, type Grid } from './parse';
+import { detectDecimal, detectMDY, norm, parseDate, parseNum, parseTime, type Cell, type DecimalStyle, type Grid } from './parse';
 import type { ImportRow, Kind } from './types';
 
 export interface BuildResult { rows: ImportRow[]; skipped: number; style: DecimalStyle; mdy: boolean }
@@ -19,6 +19,7 @@ export function buildRows(grid: Grid, hdr: number, headers: string[], map: Mappi
   const unsigned = amountVals.length > 0 && amountVals.every((v) => v >= 0);
 
   const rows: ImportRow[] = [];
+  const clock = new Map<number, string>();
   let skipped = 0;
   body.forEach((r, bi) => {
     if (!r || r.every((c) => c == null || c === '')) return;
@@ -81,6 +82,8 @@ export function buildRows(grid: Grid, hdr: number, headers: string[], map: Mappi
     }
     if (!description) description = [sideRaw, security || isin || ticker].filter(Boolean).join(' ') || '(senza descrizione)';
 
+    const time = parseTime(get('time')) ?? (typeof get('date') === 'string' ? parseTime(String(get('date')).replace(/^\S*?(?=[T\s])/, '')) : null);
+    if (time) clock.set(hdr + 1 + bi, time);
     rows.push({
       i: hdr + 1 + bi, date, valueDate: parseDate(get('valuedate'), mdy), description, fullDesc,
       amount: Math.round(amount * 100) / 100,
@@ -90,8 +93,20 @@ export function buildRows(grid: Grid, hdr: number, headers: string[], map: Mappi
       fee, tax, pending: isPendingStatus(get('status')),
     });
   });
-  rows.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  chronological(rows, clock);
   return { rows, skipped, style, mdy };
+}
+
+export function chronological(rows: ImportRow[], clock = new Map<number, string>()): ImportRow[] {
+  let up = 0, down = 0;
+  for (let k = 1; k < rows.length; k++) { if (rows[k].date > rows[k - 1].date) up++; else if (rows[k].date < rows[k - 1].date) down++; }
+  const dir = down > up ? -1 : 1;
+  return rows.sort((a, b) => {
+    if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+    const x = clock.get(a.i), y = clock.get(b.i);
+    if (x && y && x !== y) return x < y ? -1 : 1;
+    return (a.i - b.i) * dir;
+  });
 }
 
 export interface RowGroup { key: string; label: string; kind: Kind; sure: boolean; count: number; total: number; sample: string }

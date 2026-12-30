@@ -1,3 +1,4 @@
+import { request as httpRequest, type IncomingMessage } from 'node:http';
 import { request } from 'node:https';
 import { lookup as dnsLookup } from 'node:dns';
 import { isIP } from 'node:net';
@@ -140,6 +141,11 @@ export async function yahooDetail(sym: string): Promise<unknown> {
   throw new Error(last);
 }
 
+export function decodeFeed(body: Buffer, type: string): string {
+  const label = /charset=["']?([\w-]+)/i.exec(type)?.[1] ?? /encoding=["']([\w-]+)["']/i.exec(body.subarray(0, 200).toString('latin1'))?.[1] ?? 'utf-8';
+  try { return new TextDecoder(label).decode(body); } catch { return body.toString('utf8'); }
+}
+
 export async function fetchFeeds(urls: string[], allowCustom: boolean) {
   return Promise.all(urls.slice(0, 40).map(async (raw) => {
     let u: URL;
@@ -150,9 +156,38 @@ export async function fetchFeeds(urls: string[], allowCustom: boolean) {
     try {
       const r = await getFollow(u, ok, { headers: { Accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.5' }, maxBytes: 2_000_000 });
       if (r.status < 200 || r.status >= 300) return { url: raw, error: `HTTP ${r.status}` };
-      return { url: raw, body: r.body.toString('utf8') };
+      return { url: raw, body: decodeFeed(r.body, r.type) };
     } catch (e) { return { url: raw, error: (e as Error).message }; }
   }));
+}
+
+export const AI_HOSTS = new Set([
+  'api.anthropic.com', 'api.openai.com', 'generativelanguage.googleapis.com', 'api.mistral.ai', 'openrouter.ai', 'api.groq.com', 'api.deepseek.com', 'api.x.ai',
+  'api.cohere.ai', 'api.together.xyz', 'api.perplexity.ai', 'api.cerebras.ai', 'api.fireworks.ai', 'router.huggingface.co',
+]);
+
+export function aiTarget(raw: string, extra: string[]): { url: URL; trusted: boolean } | null {
+  let u: URL;
+  try { u = new URL(raw); } catch { return null; }
+  if (u.username || u.password) return null;
+  if (extra.includes(u.host.toLowerCase())) return /^https?:$/.test(u.protocol) ? { url: u, trusted: true } : null;
+  return u.protocol === 'https:' && (!u.port || u.port === '443') && AI_HOSTS.has(u.hostname) ? { url: u, trusted: false } : null;
+}
+
+const AI_HEADERS = new Set(['authorization', 'x-api-key', 'anthropic-version', 'content-type', 'http-referer', 'x-title']);
+export function aiForward(target: { url: URL; trusted: boolean }, method: string, headers: Record<string, unknown>, body: string | null): Promise<{ res: IncomingMessage; abort: () => void }> {
+  const h: Record<string, string> = {};
+  for (const [k, v] of Object.entries(headers)) if (AI_HEADERS.has(k.toLowerCase()) && typeof v === 'string' && v.length < 4096 && !/[\r\n]/.test(v)) h[k] = v;
+  const payload = body ? Buffer.from(body) : null;
+  if (payload) h['Content-Length'] = String(payload.length);
+  return new Promise((ok, ko) => {
+    const call = target.url.protocol === 'http:' ? httpRequest : request;
+    const req = call(target.url, { method, headers: h, timeout: 180_000, ...(target.trusted ? {} : { lookup: safeLookup }) }, (res) => ok({ res, abort: () => req.destroy() }));
+    req.on('timeout', () => req.destroy(new Error('tempo scaduto')));
+    req.on('error', ko);
+    if (payload) req.write(payload);
+    req.end();
+  });
 }
 
 const MODELS = 'https://storage.googleapis.com/bergamot-models-sandbox/';

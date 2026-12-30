@@ -4,7 +4,7 @@ import { extname, join, resolve, sep } from 'node:path';
 import { createHash } from 'node:crypto';
 import { checkTotp, checkVerifier, hmac, makeVerifier, newTotpSecret, otpauth, random, safeEqual, sha256, urlToken } from './crypto';
 import { Store, newId, type Role, type Settings, type User } from './store';
-import { deeplCall, fetchFeeds, get, getFollow, modelFile, modelPathOk, proxyAllowed, yahooDetail, yahooGet, yahooSummary } from './net';
+import { aiForward, aiTarget, deeplCall, fetchFeeds, get, getFollow, modelFile, modelPathOk, proxyAllowed, yahooDetail, yahooGet, yahooSummary } from './net';
 import { VERSION, type Config } from './config';
 import { sendMail, validEmail } from './mail';
 import { computeWeek, parseYahooChart, renderWeek, type Snapshot } from './weekly';
@@ -586,9 +586,26 @@ export class App {
     if (p === '/api/translate/deepl' && m === 'POST') {
       this.need(ctx);
       this.guard(ctx, 'deepl', 600, 60 * 60_000);
+      this.limiter.hit(`deepl:${ctx.ip}`);
       const b = await this.jsonBody(ctx, 256 * 1024);
       try { return J(await deeplCall(String(b.key || '').trim(), String(b.path || ''), b.body)); }
       catch (e) { throw new HttpError(502, (e as Error).message); }
+    }
+    if (p === '/api/ai' && m === 'POST') {
+      const u = this.need(ctx, 'user');
+      const b = await this.jsonBody(ctx, 1024 * 1024);
+      const target = aiTarget(String(b.url || ''), this.cfg.aiHosts);
+      if (!target) throw new HttpError(403, 'Servizio AI non consentito: l’amministratore può aggiungerlo con MAREA_AI_HOSTS.');
+      if (this.limiter.count(`ai:${u.id}`, 3600_000) >= 200) throw new HttpError(429, 'Troppe richieste all’assistente: riprova fra qualche minuto.', 'rate');
+      this.limiter.hit(`ai:${u.id}`);
+      let up;
+      try { up = await aiForward(target, b.method === 'GET' ? 'GET' : 'POST', b.headers && typeof b.headers === 'object' ? b.headers : {}, typeof b.body === 'string' ? b.body : null); }
+      catch (e) { console.warn(`Servizio AI non raggiungibile (${target.url.host}): ${(e as Error).message}`); throw new HttpError(502, 'Servizio AI non raggiungibile.'); }
+      res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no', 'X-Upstream-Status': String(up.res.statusCode || 502) });
+      res.on('close', up.abort);
+      up.res.on('error', () => res.end());
+      up.res.pipe(res);
+      return;
     }
     if (p === '/api/markets/feeds' && m === 'POST') {
       this.need(ctx, 'user');

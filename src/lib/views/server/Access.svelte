@@ -242,19 +242,19 @@
 </main>
 
 <style>
-  .access { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)); background: radial-gradient(1200px 600px at 50% -10%, color-mix(in oklab, var(--accent) 10%, transparent), transparent), var(--bg); }
+  .access { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)); background: var(--bg); }
   .access.overlay { position: fixed; inset: 0; z-index: 90; background: color-mix(in oklab, var(--bg) 88%, transparent); backdrop-filter: blur(6px); overflow-y: auto; }
   .box { width: min(440px, 100%); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 26px; display: grid; gap: 16px; box-shadow: var(--shadow); animation: rise 0.4s var(--ease); }
   .brand { display: flex; gap: 14px; align-items: center; }
   .brand h1 { font-size: 22px; }
-  .who { font-size: 15px; font-weight: 620; margin: 0; }
+  .who { font-size: 15px; font-weight: 600; margin: 0; }
   .brand p { font-size: 13px; margin-top: 2px; }
   form { display: grid; gap: 12px; }
   .wide { width: 100%; justify-content: center; min-height: 44px; }
   .lnk { border: 0; background: none; color: var(--accent); font-size: 13px; text-align: center; cursor: pointer; padding: 6px; min-height: 32px; }
   .err { display: flex; gap: 8px; align-items: flex-start; color: var(--loss); font-size: 13px; background: color-mix(in oklab, var(--loss) 10%, transparent); border-radius: var(--r-sm); padding: 9px 11px; }
   .steps { list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 0; margin: 0; }
-  .steps li { display: flex; gap: 7px; align-items: center; font-size: 12.5px; color: var(--text-3); font-weight: 560; }
+  .steps li { display: flex; gap: 7px; align-items: center; font-size: 12.5px; color: var(--text-3); font-weight: 500; }
   .steps span { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; border: 1px solid var(--line-2); font-size: 11.5px; flex: none; }
   .steps li.on { color: var(--text); } .steps li.on span { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
   .steps li.done span { background: var(--accent-soft); border-color: var(--accent-soft); color: var(--accent-2); }

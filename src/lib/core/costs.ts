@@ -25,7 +25,7 @@ export function annualCosts(r: PortfolioResult, asOf = Date.now()) {
   }
   const stamp = (r.valueHoldings * STAMP_DUTY) / 100;
   const since = new Date(asOf - 365 * 864e5).toISOString().slice(0, 10);
-  const fees = -r.txs.filter((t) => t.kind === 'fee' && t.date >= since).reduce((s, t) => s + t.amount, 0);
+  const fees = r.txs.filter((t) => t.date >= since).reduce((s, t) => s + (t.kind === 'fee' ? -t.amount : (t.kind === 'buy' || t.kind === 'sell') && t.fee != null ? Math.abs(t.fee) : 0), 0);
   const total = ter + stamp + Math.max(0, fees);
   return { ter, stamp, fees: Math.max(0, fees), total, pct: r.valueHoldings ? (total / r.valueHoldings) * 100 : 0, missing: r.valueHoldings - covered > 1 };
 }

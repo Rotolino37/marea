@@ -1,145 +1,150 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { t } from '../i18n/index.svelte';
   import { app } from '../stores/app.svelte';
-  import { money } from '../core/format';
+  import { money, num } from '../core/format';
+  import { terOf } from '../core/costs';
+  import { validIsin } from '../core/evidence';
+  import type { Hints, Suggestion } from '../core/identify';
   import { EXCHANGES, exchangeByCode, exchangeOfSymbol } from '../core/markets';
-  import type { Quote } from '../core/types';
-  import { linkAlias } from '../data/repo';
-  import { getQuote, searchSymbols } from '../market/service';
-  import type { SearchHit } from '../market/yahoo';
+  import type { Instrument, Quote } from '../core/types';
+  import { linkAlias, setTer } from '../data/repo';
+  import { exchangeById, factsOfSymbol, searchHits, suffixFor, withSuffix } from '../market/resolve';
+  import { getQuote } from '../market/service';
   import Dialog from './Dialog.svelte';
+  import Evidence from './Evidence.svelte';
   import Icon from './Icon.svelte';
 
   let { open = $bindable(false), alias, isin = null, exchangeCode = null, onlinked }:
     { open?: boolean; alias: string; isin?: string | null; exchangeCode?: string | null; onlinked?: (symbol: string) => void } = $props();
 
-  const clean = (s: string) => s.replace(/\b(ucits|etf|1c|1cc|acc|ac|cl1|usd|eur|qta.*)\b/gi, ' ').replace(/[-/]+/g, ' ').replace(/\s+/g, ' ').trim();
-  let exId = $state<string>('');
-  let query = $state('');
-  let hits = $state<SearchHit[]>([]);
+  type Key = 'exId' | 'isin' | 'symbol' | 'name' | 'ter' | 'fund';
+  const EMPTY: Record<Key, string> = { exId: '', isin: '', symbol: '', name: '', ter: '', fund: '' };
+  let f = $state<Record<Key, string>>({ ...EMPTY });
+  let lock = $state<Partial<Record<Key, boolean>>>({});
+  let found = $state<Suggestion | null>(null);
+  let quote = $state<Quote | null>(null);
+  let hits = $state<{ symbol: string; name: string; exchange: string; type: string }[]>([]);
   let busy = $state(false);
-  let err = $state<string | null>(null);
-  let picked = $state<{ hit: SearchHit; quote: Quote | null } | null>(null);
-  let manual = $state('');
-  let isinField = $state('');
-  let fundCur = $state('');
+  let seq = 0, timer = 0;
+  const known = $derived(terOf({ isin: f.isin || null, ter: null } as Instrument));
+  const isinBad = $derived(!!f.isin && !validIsin(f.isin));
+  const trades = $derived(app.tx.filter((x) => x.alias === alias));
 
-  $effect(() => {
-    if (!open) return;
-    exId = exchangeByCode(exchangeCode)?.id || '';
-    isinField = isin || (alias.match(/\b[A-Z]{2}[A-Z0-9]{9}\d\b/)?.[0] ?? '');
-    query = isinField || clean(alias);
-    picked = null; manual = ''; fundCur = '';
-    run();
-  });
-
-  async function run() {
-    if (!query.trim()) return;
-    busy = true; err = null;
-    try { hits = await searchSymbols(query.trim()); }
-    catch (e) { err = (e as Error).message; hits = []; }
-    finally { busy = false; }
+  $effect(() => { if (open) untrack(start); });
+  function start() {
+    const inst = app.instruments.find((i) => i.id === app.aliases.find((a) => a.alias === alias)?.instrument_id);
+    f = { ...EMPTY, exId: exchangeByCode(exchangeCode)?.id ?? '', isin: inst?.isin ?? isin ?? '', symbol: inst?.symbol ?? '', name: inst?.name ?? '', ter: inst?.ter != null ? String(inst.ter) : '', fund: inst?.fund_currency ?? '' };
+    if (inst) f.exId = exchangeOfSymbol(inst.symbol)?.id ?? f.exId;
+    lock = {}; found = null; quote = null; hits = [];
+    if (inst) price(inst.symbol, ++seq); else search();
   }
-  const filtered = $derived.by(() => {
-    if (!exId) return hits;
-    const ex = EXCHANGES.find((e) => e.id === exId)!;
-    const f = hits.filter((h) => exchangeOfSymbol(h.symbol)?.id === ex.id || (ex.id === 'TDG' && h.symbol.endsWith('.DE')));
-    return f.length ? f : hits;
-  });
-  const exMissing = $derived(!!exId && filtered === hits && hits.length > 0);
 
-  async function pick(hit: SearchHit) {
-    picked = { hit, quote: null };
+  function edit(k: Key, v: string, wait = 350) {
+    f[k] = k === 'isin' || k === 'symbol' ? v.trim().toUpperCase() : v;
+    lock = { ...lock, [k]: !!v.trim() };
+    if (k === 'exId') lock = { ...lock, symbol: false };
+    if (k === 'symbol' && !lock.isin) f.isin = '';
+    clearTimeout(timer);
+    if (k === 'fund' || (k === 'isin' && !!f.isin && !validIsin(f.isin))) return;
+    timer = window.setTimeout(search, wait);
+  }
+
+  async function search() {
+    const my = ++seq;
+    const ex = lock.exId ? exchangeById(f.exId) : null;
+    const symbol = lock.symbol && f.symbol ? withSuffix(f.symbol, exchangeById(f.exId)) : null;
+    const hints: Hints = { isin: validIsin(f.isin) && (lock.isin || !lock.symbol) ? f.isin : null, symbol, suffix: ex ? suffixFor(ex) : null, name: lock.name ? f.name : null, ter: lock.ter ? parseFloat(f.ter.replace(',', '.')) || null : null };
     busy = true;
-    try { picked = { hit, quote: await getQuote(app.db!, { symbol: hit.symbol, isin: isinField || null, type: hit.type }, false) }; }
-    finally { busy = false; }
+    try {
+      const { recognize } = await import('../market/recognize');
+      const seen = exchangeByCode(exchangeCode);
+      const [s, h, facts] = await Promise.all([
+        recognize(alias, trades, { prefer: app.homeSuffixes(), acct: trades[0]?.currency || 'EUR', hints, exchange: seen ? suffixFor(seen) : null }).catch(() => null),
+        searchHits(symbol || hints.isin || (lock.name ? f.name : '') || alias).catch(() => []),
+        symbol && !lock.isin ? factsOfSymbol(symbol).catch(() => null) : Promise.resolve(null),
+      ]);
+      if (my !== seq) return;
+      found = s;
+      hits = h.filter((x) => x.symbol !== s?.symbol).slice(0, 8);
+      if (s) fill({ symbol: s.symbol, name: s.name, isin: s.isin ?? facts?.isin ?? '', ter: s.ter != null ? String(s.ter) : facts?.ter != null ? String(facts.ter) : '', fund: s.fund ?? facts?.fund ?? '', exId: exchangeOfSymbol(s.symbol)?.id ?? '' });
+      else if (facts) fill({ name: facts.name, isin: facts.isin, ter: facts.ter != null ? String(facts.ter) : '', fund: facts.fund ?? '' });
+      await price(s?.symbol || symbol || '', my);
+    } finally { if (my === seq) busy = false; }
   }
-  async function confirm() {
-    const sym = picked?.hit.symbol || manual.trim().toUpperCase();
+  function fill(v: Partial<Record<Key, string>>) { for (const [k, x] of Object.entries(v) as [Key, string][]) if (!lock[k] && x) f[k] = x; }
+  async function price(sym: string, my: number) {
+    quote = null;
     if (!sym) return;
-    const q = picked?.quote;
-    if (!picked && !manual.trim()) return;
-    await linkAlias(app.db!, alias, {
-      symbol: sym, name: picked?.hit.name || q?.name || null, isin: isinField.trim().toUpperCase() || null,
-      exchange: exchangeOfSymbol(sym)?.name || picked?.hit.exchange || null, currency: q?.currency || null,
-      fund_currency: fundCur || q?.fundCurrency || null, type: picked?.hit.type || null,
-    });
+    const q = await getQuote(app.db!, { symbol: sym, isin: validIsin(f.isin) ? f.isin : null, type: found?.type ?? null }, false).catch(() => null);
+    if (my === seq) quote = q;
+  }
+  const take = (sym: string, name: string) => { lock = { ...lock, isin: false, exId: false, name: false }; f.name = name; f.exId = exchangeOfSymbol(sym)?.id ?? ''; edit('symbol', sym, 0); };
+
+  const target = $derived(f.symbol ? withSuffix(f.symbol, exchangeById(f.exId)) : '');
+  async function confirm() {
+    if (!target) return;
+    const type = found?.symbol === target ? found.type : hits.find((h) => h.symbol === target)?.type ?? null;
+    const id = await linkAlias(app.db!, alias, { symbol: target, name: f.name.trim() || quote?.name || null, isin: validIsin(f.isin) ? f.isin : null, exchange: exchangeOfSymbol(target)?.name ?? null, currency: quote?.currency ?? found?.currency ?? null, fund_currency: f.fund || quote?.fundCurrency || null, type });
+    const ter = parseFloat(f.ter.replace(',', '.'));
+    if (Number.isFinite(ter)) await setTer(app.db!, id, ter);
     open = false;
     await app.reload();
-    await app.refreshMarket(true);
-    app.toast(t('{a} collegato a {b}.', { a: alias, b: sym }), 'ok');
-    onlinked?.(sym);
+    app.refreshMarket(true);
+    app.toast(t('{a} collegato a {b}.', { a: alias, b: target }), 'ok');
+    onlinked?.(target);
   }
 </script>
 
-<Dialog bind:open title={t("Collega a un titolo quotato")} wide>
-  <p class="muted">{t("Nel tuo estratto conto:")} <b class="txt">{alias}</b></p>
-
-  <div class="field">
-    <span class="label">{t("Dove l'hai comprato?")}</span>
-    <div class="chips" role="radiogroup" aria-label={t("Borsa di acquisto")}>
-      <button role="radio" aria-checked={exId === ''} class:on={exId === ''} onclick={() => (exId = '')}>{t("Non so")}</button>
-      {#each EXCHANGES.filter((e) => e.id !== 'TDG') as e}
-        <button role="radio" aria-checked={exId === e.id} class:on={exId === e.id} onclick={() => (exId = e.id)}>{t(e.short)}</button>
-      {/each}
-    </div>
-    <span class="hint">{t("Lo stesso titolo ha un prezzo diverso su ogni borsa. Scegli quella indicata nella conferma d'ordine: per Fineco e la maggior parte delle banche italiane è Milano.")}</span>
+<Dialog bind:open title={alias} wide>
+  <div class="form">
+    <div class="field w2"><label for="ld-name">{t('Nome')}</label><input id="ld-name" type="text" class:lk={lock.name} value={f.name} oninput={(e) => edit('name', e.currentTarget.value, 600)} /></div>
+    <div class="field"><label for="ld-ex">{t('Borsa')}</label><select id="ld-ex" class:lk={lock.exId} value={f.exId} onchange={(e) => edit('exId', e.currentTarget.value, 0)}><option value="">–</option>{#each EXCHANGES.filter((e) => e.id !== 'TDG') as e}<option value={e.id}>{t(e.short)}</option>{/each}</select></div>
+    <div class="field"><label for="ld-tk">{t('Ticker')}</label><input id="ld-tk" type="text" class:lk={lock.symbol} spellcheck="false" value={f.symbol} oninput={(e) => edit('symbol', e.currentTarget.value, 600)} /></div>
+    <div class="field"><label for="ld-isin">{t('ISIN')}</label><input id="ld-isin" type="text" class:lk={lock.isin} class:bad={isinBad} maxlength="12" spellcheck="false" value={f.isin} oninput={(e) => edit('isin', e.currentTarget.value, 0)} aria-invalid={isinBad} /></div>
+    <div class="field"><label for="ld-ter">{t('TER %')}</label><input id="ld-ter" type="text" inputmode="decimal" class:lk={lock.ter} value={f.ter} placeholder={known != null ? num(known, 2) : '–'} onchange={(e) => edit('ter', e.currentTarget.value, 0)} /></div>
+    <div class="field"><label for="ld-fc">{t('Valuta del fondo')}</label><select id="ld-fc" class:lk={lock.fund} value={f.fund} onchange={(e) => edit('fund', e.currentTarget.value)}><option value="">–</option>{#each ['EUR', 'USD', 'GBP', 'CHF', 'JPY'] as c}<option>{c}</option>{/each}</select></div>
   </div>
 
-  <div class="field">
-    <label for="lq">{t("Cerca per ISIN, nome o simbolo")}</label>
-    <div class="row"><input id="lq" type="search" bind:value={query} onkeydown={(e) => e.key === 'Enter' && run()} /><button class="btn" onclick={run}><Icon name="search" size={15} />{t("Cerca")}</button></div>
+  <div class="res" aria-live="polite">
+    {#if busy}<p class="st"><span class="spin"><Icon name="refresh" size={16} /></span>{t('Cerco e verifico sulle tue operazioni')}</p>
+    {:else if found}
+      <div class="top"><b>{found.symbol}</b><span>{found.name}</span><span class="grow"></span><span class="tag {found.confident ? 'up' : 'warn'}">{found.confident ? t('Verificato') : t('Da controllare')}</span>{#if quote?.price != null}<b class="num">{money(quote.price, quote.currency || 'EUR')}</b>{/if}</div>
+      <Evidence signals={found.signals} />
+    {:else if target}
+      <div class="top"><b>{target}</b><span>{f.name}</span><span class="grow"></span>{#if quote?.price != null}<b class="num">{money(quote.price, quote.currency || 'EUR')}</b>{:else}<span class="tag warn">{t('Nessun prezzo')}</span>{/if}</div>
+    {:else}<p class="st">{t('Nessun titolo coerente con le tue operazioni. Indica ISIN, ticker o nome.')}</p>{/if}
   </div>
 
-  <div class="results" role="listbox" aria-label={t("Risultati")}>
-    {#if busy && !hits.length}<p class="hint pad">{t("Ricerca in corso…")}</p>
-    {:else if err}<p class="hint pad">{t('Ricerca non riuscita: {e}. Puoi inserire il simbolo a mano qui sotto.', { e: err })}</p>
-    {:else if !hits.length}<p class="hint pad">{t("Nessun risultato. Prova con l'ISIN (lo trovi nella conferma d'ordine) oppure inserisci il simbolo a mano.")}</p>
-    {:else}
-      {#if exMissing}<p class="hint pad">{t("Nessun risultato sulla borsa scelta: mostro tutte le borse.")}</p>{/if}
-      {#each filtered as h}
-        <button role="option" aria-selected={picked?.hit.symbol === h.symbol} class:sel={picked?.hit.symbol === h.symbol} onclick={() => pick(h)}>
-          <span class="sym num">{h.symbol}</span><span class="nm">{h.name}</span><span class="tag">{t(exchangeOfSymbol(h.symbol)?.short || h.exchange)}</span>
-        </button>
-      {/each}
-    {/if}
-  </div>
-
-  {#if picked}
-    <div class="preview">
-      {#if busy}<span class="hint">{t("Verifico il prezzo…")}</span>
-      {:else if picked.quote?.price != null}
-        <Icon name="check" /><div><b>{picked.hit.symbol}</b> · {picked.hit.name}<br /><span class="muted">{t('Ultimo prezzo {p} · quotato in {c}', { p: money(picked.quote.price, picked.quote.currency || 'EUR'), c: picked.quote.currency || '?' })}</span></div>
-      {:else}
-        <Icon name="alert" /><div><b>{t('Nessun prezzo per {x}.', { x: picked.hit.symbol })}</b> <span class="muted">{picked.quote?.error || ''}</span> {t("Puoi collegarlo comunque e inserire un prezzo manuale.")}</div>
-      {/if}
-    </div>
+  {#if found?.alternatives.length || hits.length}
+    <ul class="alts">
+      {#each found?.alternatives ?? [] as a (a.symbol)}<li><button onclick={() => take(a.symbol, a.name)}><b>{a.symbol}</b><span>{a.name}</span><em class="num">{t('prezzi {a}/{b}', { a: a.matched, b: a.total })}</em></button></li>{/each}
+      {#each hits.filter((h) => !found?.alternatives.some((a) => a.symbol === h.symbol)) as h (h.symbol)}<li><button onclick={() => take(h.symbol, h.name)}><b>{h.symbol}</b><span>{h.name}</span><em>{t(exchangeOfSymbol(h.symbol)?.short || h.exchange)}</em></button></li>{/each}
+    </ul>
   {/if}
 
-  <div class="grid">
-    <div class="field"><label for="ms">{t("Oppure inserisci il simbolo")}</label><input id="ms" type="text" placeholder={t("Es. XD9U.MI, SXR8.DE, VWCE.DE")} bind:value={manual} oninput={() => (picked = null)} /></div>
-    <div class="field"><label for="li">{t("ISIN")}</label><input id="li" type="text" placeholder={t("IE00…")} bind:value={isinField} /></div>
-    <div class="field"><label for="fc">{t("Valuta del fondo")}</label><select id="fc" bind:value={fundCur}><option value="">{t("Non indicata")}</option><option>EUR</option><option>USD</option><option>GBP</option><option>CHF</option><option>JPY</option></select></div>
-  </div>
-
   {#snippet footer()}
+    {#if Object.values(lock).some(Boolean)}<button class="btn ghost" onclick={() => { lock = {}; f = { ...EMPTY, isin: isin ?? '' }; search(); }}><Icon name="reset" size={16} />{t('Automatico')}</button><span class="grow"></span>{/if}
     <button class="btn" onclick={() => (open = false)}>{t("Annulla")}</button>
-    <button class="btn primary" disabled={!picked && !manual.trim()} onclick={confirm}>{picked ? t('Collega a {x}', { x: picked.hit.symbol }) : manual.trim() ? t('Collega a {x}', { x: manual.trim().toUpperCase() }) : t('Collega')}</button>
+    <button class="btn primary" disabled={!target || isinBad} onclick={confirm}>{target ? t('Collega a {x}', { x: target }) : t('Collega')}</button>
   {/snippet}
 </Dialog>
 
 <style>
-  .txt { color: var(--text); }
-  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
-  .chips button { border: 1px solid var(--line-2); background: var(--surface); border-radius: 99px; padding: 5px 12px; font-size: 13px; font-weight: 550; color: var(--text-2); }
-  .chips button.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-  .row { display: flex; gap: 8px; } .row input { flex: 1; }
-  .results { border: 1px solid var(--line); border-radius: var(--r); max-height: 260px; overflow: auto; padding: 4px; }
-  .results button { display: flex; gap: 12px; align-items: center; width: 100%; text-align: left; border: 0; background: transparent; padding: 9px 10px; border-radius: 7px; }
-  .results button:hover, .results button.sel { background: var(--accent-soft); }
-  .sym { font-weight: 650; min-width: 96px; }
-  .nm { flex: 1; min-width: 0; }
-  .pad { padding: 10px; }
-  .preview { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: var(--r); background: var(--surface-2); font-size: 13.5px; }
-  .grid { display: grid; grid-template-columns: 1.4fr 1fr 0.8fr; gap: 12px; }
+  .form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .w2 { grid-column: span 2; }
+  .field > :global(*) { width: 100%; }
+  .lk { border-color: var(--accent); }
+  .bad { border-color: var(--loss); }
+  .res { border: 1px solid var(--line); border-radius: var(--r); padding: 12px; display: grid; gap: 8px; min-height: 68px; align-content: center; }
+  .top { display: flex; align-items: center; gap: 12px; min-width: 0; } .top span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
+  .grow { flex: 1; }
+  .st { display: flex; align-items: center; gap: 8px; color: var(--text-2); }
+  .spin { display: grid; animation: spin 0.9s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .alts { list-style: none; margin: 0; padding: 0; max-height: 264px; overflow-y: auto; }
+  .alts button { width: 100%; display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: 12px; align-items: center; min-height: 36px; padding: 0 8px; border: 0; border-radius: var(--r-sm); background: none; text-align: left; }
+  .alts button:hover { background: var(--surface-2); }
+  .alts b { font-weight: 500; } .alts span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); } .alts em { font-style: normal; font-size: 13px; color: var(--text-3); }
+  @media screen and (max-width: 640px) { .form { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 </style>

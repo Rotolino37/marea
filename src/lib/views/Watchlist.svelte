@@ -31,7 +31,7 @@
 </script>
 
 <header class="page">
-  <div><h1>{t('Watchlist')}</h1><p class="muted">{t('Gli strumenti che vuoi tenere d’occhio, anche se non li possiedi.')}</p></div>
+  <div><h1>{t('Watchlist')}</h1></div>
 </header>
 
 <div class="srch">
@@ -70,8 +70,6 @@
 {/if}
 
 <style>
-  .page { margin-bottom: 16px; }
-  .page p { margin-top: 4px; font-size: 13.5px; }
   .srch { display: flex; gap: 10px; align-items: center; border: 1px solid var(--line-2); background: var(--surface); border-radius: var(--r); padding: 0 6px 0 12px; min-height: 42px; color: var(--text-3); margin-bottom: 16px; }
   .srch:focus-within { border-color: var(--accent); }
   .srch input { flex: 1; min-width: 0; border: 0; background: transparent; min-height: 40px; padding: 0; outline: none; box-shadow: none; }

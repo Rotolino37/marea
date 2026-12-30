@@ -1,10 +1,10 @@
-import { computePortfolio, fxSymbol, type MarketData, type PortfolioResult, type Series, valueAt } from '../core/engine';
+import { computePortfolio, fxSymbol, splitFactor, type MarketData, type PortfolioResult, type Series, valueAt } from '../core/engine';
 import type { Account, AliasLink, ImportRecord, Instrument, Quote, Tx } from '../core/types';
 import { isTauri, openDb, useDb, type Db } from '../data/db';
 import { isServer } from '../platform';
 import type { Opened } from './access.svelte';
 import type { VaultHeader } from '../data/vault';
-import { linkAlias, loadAll, loadSplits, setSetting, type Profile } from '../data/repo';
+import { linkAlias, loadAll, loadSplits, setSetting, setTer, type Profile } from '../data/repo';
 import type { Suggestion } from '../market/recognize';
 import { i18n, t } from '../i18n/index.svelte';
 import { compareVersions, isPrerelease, newerVersion } from '../core/version';
@@ -12,7 +12,9 @@ import { demoMode, getHistory, getQuote, invalidateQuotes } from '../market/serv
 
 export type Route =
   | { name: 'overview' } | { name: 'asset'; key: string } | { name: 'movements' } | { name: 'instruments' }
-  | { name: 'import' } | { name: 'report' } | { name: 'analysis' } | { name: 'plan' } | { name: 'markets' } | { name: 'watchlist' } | { name: 'news' };
+  | { name: 'import' } | { name: 'report' } | { name: 'analysis'; tab?: string } | { name: 'guide'; id?: string } | { name: 'plan' } | { name: 'markets' } | { name: 'watchlist' } | { name: 'news' };
+
+declare const __APP_VERSION__: string;
 
 export const APP_REPO = 'Rotolino37/marea';
 export const RELEASES_REPO = APP_REPO;
@@ -25,7 +27,9 @@ function parseHash(): Route {
   const h = location.hash.replace(/^#\/?/, '');
   const [name, ...rest] = h.split('/');
   if (name === 'asset' && rest[0]) return { name: 'asset', key: decodeURIComponent(rest.join('/')) };
-  if (['movements', 'instruments', 'import', 'report', 'analysis', 'plan', 'markets', 'watchlist', 'news'].includes(name)) return { name } as Route;
+  if (name === 'analysis') return { name, tab: rest[0] };
+  if (name === 'guide') return { name, id: rest[0] };
+  if (['movements', 'instruments', 'import', 'report', 'plan', 'markets', 'watchlist', 'news'].includes(name)) return { name } as Route;
   return { name: 'overview' };
 }
 
@@ -62,9 +66,11 @@ class AppState {
   toasts = $state<Toast[]>([]);
   tourOpen = $state(false);
   settingsOpen = $state(false);
+  settingsTab = $state('general');
+  paletteOpen = $state(false);
   update = $state<UpdateInfo | null>(null);
   updateOpen = $state(false);
-  version = $state('2026.12.1-beta.16');
+  version = $state(__APP_VERSION__);
   clock = $state(Date.now());
 
   get displayCurrency(): 'EUR' | 'USD' { return this.settings.display_currency === 'USD' ? 'USD' : 'EUR'; }
@@ -96,8 +102,16 @@ class AppState {
   }
 
   go(r: Route) {
-    const h = r.name === 'overview' ? '#/' : r.name === 'asset' ? `#/asset/${encodeURIComponent(r.key)}` : `#/${r.name}`;
+    const h = r.name === 'overview' ? '#/' : r.name === 'asset' ? `#/asset/${encodeURIComponent(r.key)}` : r.name === 'analysis' && r.tab ? `#/analysis/${r.tab}` : r.name === 'guide' && r.id ? `#/guide/${r.id}` : `#/${r.name}`;
     if (location.hash !== h) location.hash = h; else this.route = r;
+    document.getElementById('main')?.scrollTo({ top: 0 });
+  }
+
+  open(target: string) {
+    const [name, ...rest] = target.split('/');
+    if (name === 'settings') { this.settingsTab = rest[0] || this.settingsTab; this.settingsOpen = true; return; }
+    this.settingsOpen = false;
+    location.hash = name === 'overview' ? '#/' : `#/${[name, ...rest.map(encodeURIComponent)].join('/')}`;
     document.getElementById('main')?.scrollTo({ top: 0 });
   }
 
@@ -225,13 +239,18 @@ class AppState {
     this.settings = { ...this.settings, [key]: value };
   }
 
+  private histFailed = new Set<string>();
+
   symbols() {
     const aliasInst = new Map(this.aliases.map((a) => [a.alias, a.instrument_id]));
+    const bySym = new Map(this.instruments.map((i) => [i.id, i.symbol]));
     const qty = new Map<number, number>();
     for (const t of this.tx) {
       if ((t.kind !== 'buy' && t.kind !== 'sell') || !t.alias) continue;
       const id = aliasInst.get(t.alias);
-      if (id) qty.set(id, (qty.get(id) || 0) + (t.kind === 'buy' ? t.quantity || 0 : -(t.quantity || 0)));
+      if (!id) continue;
+      const n = (t.quantity || 0) * splitFactor(this.splits[bySym.get(id) || ''], t.date);
+      qty.set(id, (qty.get(id) || 0) + (t.kind === 'buy' ? n : -n));
     }
     const all: Instrument[] = [], open: Instrument[] = [];
     for (const i of this.instruments) {
@@ -242,8 +261,24 @@ class AppState {
     return { all, open };
   }
 
-  async refreshMarket(force: boolean, includeHistory = false) {
-    if (!this.db || this.marketBusy) return;
+  private refreshing: Promise<void> | null = null;
+  private queued: { force: boolean; history: boolean } | null = null;
+
+  refreshMarket(force: boolean, includeHistory = false): Promise<void> {
+    if (!this.db) return Promise.resolve();
+    if (this.refreshing) {
+      if (!force && !includeHistory) return this.refreshing;
+      this.queued = { force: force || !!this.queued?.force, history: includeHistory || !!this.queued?.history };
+      return this.refreshing;
+    }
+    this.refreshing = (async () => {
+      let next: { force: boolean; history: boolean } | null = { force, history: includeHistory };
+      while (next) { this.queued = null; await this.runRefresh(next.force, next.history); next = this.queued; }
+    })().finally(() => { this.refreshing = null; });
+    return this.refreshing;
+  }
+
+  private async runRefresh(force: boolean, includeHistory: boolean) {
     this.marketBusy = true;
     try {
       if (force) invalidateQuotes();
@@ -254,19 +289,19 @@ class AppState {
       for (const i of all) { const c = quotes[i.symbol]?.currency || i.currency; if (c && c !== 'EUR') fx.add(fxSymbol(c)); }
       await Promise.all([...fx].map(async (s) => { quotes[s] = await getQuote(this.db!, { symbol: s, isin: null, type: 'FX' }, false); }));
       this.quotes = quotes;
-      if (includeHistory || force || Object.keys(this.history).length === 0) {
+      let histError: string | null = null;
+      const lacking = [...all.map((i) => i.symbol), ...fx].filter((s) => !this.history[s]?.length && !this.histFailed.has(s));
+      if (includeHistory || force || lacking.length) {
         const hist: Record<string, Series> = { ...this.history }, cur = { ...this.histCurrency };
-        let err: string | undefined;
-        await Promise.all([...all.map((i) => i.symbol), ...fx].map(async (s) => {
+        await Promise.all((includeHistory || force ? [...all.map((i) => i.symbol), ...fx] : lacking).map(async (s) => {
           const h = await getHistory(this.db!, s, force);
-          hist[s] = h.series; if (h.currency) cur[s] = h.currency; if (h.error && !h.series.length) err = h.error;
+          hist[s] = h.series; if (h.currency) cur[s] = h.currency; if (h.error && !h.series.length && !this.histFailed.has(s)) { histError = `${s}: ${h.error}`; } if (h.series.length) this.histFailed.delete(s); else this.histFailed.add(s);
         }));
         this.history = hist; this.histCurrency = cur;
         this.splits = await loadSplits(this.db!);
-        if (err) this.marketError = err;
       }
       const bad = open.filter((i) => quotes[i.symbol]?.source === 'cache');
-      this.marketError = bad.length && bad.length === open.length ? quotes[bad[0].symbol]?.error || t('rete non raggiungibile') : null;
+      this.marketError = bad.length && bad.length === open.length ? quotes[bad[0].symbol]?.error || t('rete non raggiungibile') : histError;
       this.lastUpdate = Date.now();
       this.checkAlerts().catch(() => {});
     } finally {
@@ -348,8 +383,8 @@ class AppState {
         const lines: string[] = [];
         const log = (m: string) => { lines.push(m); };
         const fail = (e: unknown) => { log(`errore: ${(e as Error)?.message ?? e}`); return null; };
-        let s = await recognize(g.alias, g.tx, { prefer, acct, shifts, log }).catch(fail);
-        if (!s && shifts) { log(`nuovo tentativo senza T+${shifts[0]}`); s = await recognize(g.alias, g.tx, { prefer, acct, log }).catch(fail); }
+        let s = await recognize(g.alias, g.tx, { prefer, acct, shifts, exchange: exSuf, log }).catch(fail);
+        if (!s && shifts) { log(`nuovo tentativo senza T+${shifts[0]}`); s = await recognize(g.alias, g.tx, { prefer, acct, exchange: exSuf, log }).catch(fail); }
         logs.push({ alias: g.alias, symbol: s?.symbol ?? null, lines });
         this.recognizeLog = [...logs];
         if (s) {
@@ -370,14 +405,15 @@ class AppState {
     if (!s || !alt) return;
     const prev = { symbol: s.symbol, name: s.name, matched: s.matched, total: s.total, avgDev: s.avgDev };
     this.suggestions = this.suggestions.map((x) => x.alias !== alias ? x : {
-      ...x, symbol: alt.symbol, name: alt.name, matched: alt.matched, total: alt.total, avgDev: alt.avgDev, isin: null, fund: null, confident: false,
+      ...x, symbol: alt.symbol, name: alt.name, matched: alt.matched, total: alt.total, avgDev: alt.avgDev, isin: null, fund: null, ter: null, confident: false, confidence: 0, signals: [],
       alternatives: [prev, ...x.alternatives.filter((a) => a.symbol !== symbol)],
     });
   }
 
   async acceptSuggestions(list: Suggestion[]) {
     for (const s of list) {
-      await linkAlias(this.db!, s.alias, { symbol: s.symbol, name: s.name, isin: s.isin, fund_currency: s.fund, type: s.type, exchange: null, currency: s.currency });
+      const id = await linkAlias(this.db!, s.alias, { symbol: s.symbol, name: s.name, isin: s.isin, fund_currency: s.fund, type: s.type, exchange: null, currency: s.currency });
+      if (s.ter != null) await setTer(this.db!, id, s.ter);
     }
     const done = new Set(list.map((s) => s.alias));
     this.suggestions = this.suggestions.filter((s) => !done.has(s.alias));

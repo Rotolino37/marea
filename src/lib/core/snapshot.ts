@@ -1,6 +1,5 @@
 import type { PortfolioResult } from './engine';
-import { today } from './engine';
-import { xirr } from './plan';
+import { moneyWeighted } from './planParams';
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
@@ -21,9 +20,7 @@ export function buildSnapshot(r: PortfolioResult, version: string, taxRate: numb
       prev = { value: s[i].value, invested: s[i].invested };
     }
   }
-  const flows = r.deposits.map((d) => ({ d: d.d, v: -d.amount }));
-  if (flows.length && r.value > 0) flows.push({ d: today(), v: r.value });
-  const irr = flows.length > 1 ? xirr(flows) : null;
+  const irr = moneyWeighted(r);
   const owner = new Map<number, (typeof r.positions)[number]>();
   for (const p of [...r.positions, ...r.closed]) for (const x of p.trades) owner.set(x.id, p);
 
@@ -42,7 +39,7 @@ export function buildSnapshot(r: PortfolioResult, version: string, taxRate: numb
     positions: r.positions.map((p) => ({
       name: p.name, symbol: p.symbol, isin: p.inst?.isin ?? null, type: p.inst?.type ?? null, exchange_currency: p.currency, fund_currency: p.inst?.fund_currency ?? null,
       quantity: p.qty, avg_cost: r2(p.avg), cost: r2(p.cost), price: r2(p.price), price_local: p.priceLocal, price_state: p.priceState,
-      value: r2(p.value), gain: r2(p.gain), gain_pct: r2(p.gainPct), weight_pct: r2(p.weight * 100), day_pct: p.dayPct == null ? null : r2(p.dayPct),
+      value: r2(p.value), gain: r2(p.gain), gain_pct: r2(p.gainPct), weight_pct: r2(p.weight), day_pct: p.dayPct == null ? null : r2(p.dayPct),
       realized: r2(p.realized), first_trade: p.first, last_trade: p.last,
     })),
     closed_positions: r.closed.map((p) => ({ name: p.name, symbol: p.symbol, realized: r2(p.realized), first_trade: p.first, last_trade: p.last })),

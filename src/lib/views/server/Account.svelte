@@ -129,17 +129,13 @@
 </section>
 
 <style>
-  section { display: grid; gap: 10px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
-  h3 { font-size: 13px; color: var(--text-2); }
-  .btns { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   .list { display: grid; }
   .it { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 10px 0; border-top: 1px solid var(--line); }
   .it > div:first-child { display: grid; gap: 2px; min-width: 0; }
-  .it b { font-weight: 580; font-size: 13.5px; }
+  .it b { font-weight: 500; font-size: 13.5px; }
   .sub { display: grid; gap: 12px; padding: 14px; margin: 2px 0 8px; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r); }
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
   .key { font: 600 14px/1.5 ui-monospace, Consolas, monospace; letter-spacing: 0.04em; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 10px; overflow-wrap: anywhere; text-align: center; }
-  .check { display: flex; gap: 10px; align-items: center; font-size: 13.5px; }
   .err { display: flex; gap: 8px; align-items: flex-start; color: var(--loss); font-size: 13px; }
   @media (max-width: 560px) { .grid2 { grid-template-columns: 1fr; } .it { flex-wrap: wrap; } }
 </style>

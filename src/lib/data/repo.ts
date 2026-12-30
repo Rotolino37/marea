@@ -67,6 +67,7 @@ export async function importRows(db: Db, o: ImportOptions): Promise<{ importId: 
     [o.accountId, o.filename, o.format, now(), o.rows.length]);
   const importId = imp.lastInsertId!;
   let added = 0, duplicates = 0;
+  try {
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i];
     const res = await db.execute(
@@ -77,6 +78,10 @@ export async function importRows(db: Db, o: ImportOptions): Promise<{ importId: 
       added++;
       if (r.alias) await db.execute('INSERT OR IGNORE INTO aliases(alias, instrument_id, confirmed) VALUES($1, NULL, 0)', [r.alias]);
     } else duplicates++;
+  }
+  } catch (e) {
+    await undoImport(db, importId).catch(() => {});
+    throw e;
   }
   await db.execute('UPDATE imports SET rows_new = $1, rows_dup = $2 WHERE id = $3', [added, duplicates, importId]);
   if (o.profile) {
@@ -93,6 +98,7 @@ export async function importRows(db: Db, o: ImportOptions): Promise<{ importId: 
 export async function undoImport(db: Db, id: number) {
   await db.execute('DELETE FROM transactions WHERE import_id = $1', [id]);
   await db.execute('DELETE FROM imports WHERE id = $1', [id]);
+  await db.execute('DELETE FROM aliases WHERE instrument_id IS NULL AND alias NOT IN (SELECT alias FROM transactions WHERE alias IS NOT NULL)');
   await db.persist?.();
 }
 
@@ -137,7 +143,11 @@ export async function loadPrices(db: Db, symbol: string): Promise<Series> {
 }
 
 export async function savePrices(db: Db, symbol: string, series: Series, meta: { currency?: string | null; exchange?: string | null; name?: string | null }) {
-  for (const [d, c] of series) await db.execute('INSERT OR REPLACE INTO prices(symbol, date, close) VALUES($1, $2, $3)', [symbol, d, c]);
+  for (let i = 0; i < series.length; i += 250) {
+    const part = series.slice(i, i + 250);
+    await db.execute(`INSERT OR REPLACE INTO prices(symbol, date, close) VALUES${part.map((_, k) => `($${k * 3 + 1}, $${k * 3 + 2}, $${k * 3 + 3})`).join(', ')}`,
+      part.flatMap(([d, c]) => [symbol, d, c]));
+  }
   await db.execute(
     `INSERT INTO price_meta(symbol, currency, exchange, name, history_fetched) VALUES($1, $2, $3, $4, $5)
      ON CONFLICT(symbol) DO UPDATE SET currency = COALESCE(excluded.currency, currency), exchange = COALESCE(excluded.exchange, exchange), name = COALESCE(excluded.name, name), history_fetched = excluded.history_fetched`,

@@ -110,6 +110,8 @@ MAREA_PORT=8443
 #MAREA_PUBLIC_URL=https://marea.casa.lan:8443
 # Altri nomi o IP nel certificato autofirmato, separati da virgola:
 #MAREA_TLS_SAN=marea.casa.lan
+# Servizi AI aggiuntivi per l'assistente, per esempio Ollama in rete locale
+#MAREA_AI_HOSTS=192.168.1.20:11434
 # Dietro un reverse proxy HTTPS (Caddy, Nginx Proxy Manager, Traefik):
 #MAREA_TLS=off
 #MAREA_PORT=8080

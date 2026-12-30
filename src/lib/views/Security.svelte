@@ -204,28 +204,21 @@
 </section>
 
 <style>
-  section { display: grid; gap: 10px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
-  h3 { font-size: 13px; color: var(--text-2); }
-  .btns { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   .btns.end { align-self: end; }
   .list { display: grid; }
   .it { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 10px 0; border-top: 1px solid var(--line); }
   .it > div { display: grid; gap: 2px; min-width: 0; }
-  .it b { font-weight: 580; font-size: 13.5px; }
+  .it b { font-weight: 500; font-size: 13.5px; }
   .it select { min-width: 130px; }
   .sub { display: grid; gap: 12px; padding: 14px; margin: 2px 0 8px; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r); }
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
   .grid1 { display: grid; gap: 10px; align-content: start; }
   .totp { grid-template-columns: 168px 1fr; align-items: start; }
-  .qr { width: 168px; height: 168px; background: #fff; border-radius: 10px; padding: 6px; }
+  .qr { width: 168px; height: 168px; background: #fff; border-radius: var(--r); padding: 6px; }
   .qr :global(svg) { width: 100%; height: 100%; display: block; }
   .key { font: 600 13px/1.5 ui-monospace, Consolas, monospace; letter-spacing: 0.04em; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 8px 10px; word-break: break-all; }
   .key.big { font-size: 15px; text-align: center; }
   .code { margin: 0; padding: 10px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-sm); font: 12px/1.5 ui-monospace, Consolas, monospace; overflow-x: auto; }
-  .check { display: flex; gap: 10px; align-items: flex-start; }
-  .check input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--accent); }
-  .check span { display: grid; gap: 2px; }
-  .check b { font-weight: 580; }
   .ok { display: flex; gap: 6px; align-items: center; color: var(--gain); font-size: 13px; }
   .err { display: flex; gap: 8px; align-items: flex-start; color: var(--loss); font-size: 13px; }
   code { font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
